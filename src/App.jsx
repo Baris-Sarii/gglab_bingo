@@ -185,6 +185,7 @@ export default function App() {
     if (!configured) return undefined;
     return onAuthStateChanged(auth, async (u) => {
       setUser(u); setProfile(null); setNeedName(false); setRole(null); setError(""); setNotice(""); setScore(0); setTab("board");
+      setBusy(false); // giris/cikis sonrasi dugmeler kilitli kalmasin
       if (!u) return;
       try {
         // Ortak yonetim hesabinin oyuncu karti yok
