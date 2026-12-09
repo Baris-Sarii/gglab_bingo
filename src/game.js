@@ -33,13 +33,21 @@ export async function ensureUser(user, extra = pending) {
   if (snap.exists()) return snap.data();
   const name = cleanName(extra?.name || user.displayName || (user.email || "").split("@")[0]);
   if (name.length < 2) return null;
+  // Ekip listesi varsa: listedeki adla eslestir; ekip doluysa ekipsiz baslat ve haber ver
+  let team = cleanTeam(extra?.team);
+  if (team) {
+    try { team = await checkTeam(team, user.uid); }
+    catch (e) { team = ""; teamNotice = e.friendly || e.message; }
+  }
+  if (extra) extra = { ...extra, team };
   await setDoc(ref, {
     name,
-    team: cleanTeam(extra?.team),
+    team,
     email: user.isAnonymous ? "" : (user.email || ""),
     photoURL: (user.photoURL || "").slice(0, 500),
     instagram: "",
     createdAt: serverTimestamp(),
+    ...(extra?.name ? { consentAt: serverTimestamp() } : {}),
   });
   // Bingo Kulesi kaydi (avatar tanitimda secildiyse onunla)
   try { await saveTowerProfile(user.uid, { name, team: extra?.team, avatar: extra?.avatar }); } catch { /* sonra tamamlanir */ }
@@ -285,6 +293,49 @@ export async function removeClaim(uid, sq) {
   await syncTower(uid);
 }
 
+// ---- Etkinlik sonrasi temizlik (KVKK) ----
+// Fotograf, kucuk resim ve videolari siler; gorev kayitlari (durum, saat) ve sonuclar kalir.
+// claims: [{uid, sq, videoPath?}] — yonetim panelindeki liste. onProgress(yapilan, toplam)
+export async function purgeMedia(claims, onProgress = () => {}) {
+  const list = claims.filter((c) => c.media && c.media !== "none" && c.media !== "link" || c.videoPath);
+  let done = 0, failed = 0;
+  for (let i = 0; i < list.length; i += 150) {
+    const part = list.slice(i, i + 150);
+    const batch = writeBatch(db);
+    for (const c of part) {
+      batch.delete(doc(db, "users", c.uid, "proofs", c.sq));
+      batch.delete(doc(db, "users", c.uid, "thumbs", c.sq));
+    }
+    await batch.commit();
+    await Promise.all(part.filter((c) => c.videoPath).map((c) => deleteObject(sref(storage, c.videoPath)).catch((e) => {
+      if (e.code !== "storage/object-not-found") failed++;
+    })));
+    done += part.length;
+    onProgress(done, list.length);
+  }
+  return { done, failed };
+}
+
+// ---- Odul teslimi ----
+// 4 haneli odul kodu: oyuncu kimliginden turetilir; karisan harfler (I, O, 0, 1) yok
+const CODE_ABC = "ABCDEFGHJKLMNPRSTUVYZ23456789";
+export function prizeCode(uid) {
+  let h = 2166136261;
+  for (const ch of String(uid || "")) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  let out = "";
+  for (let i = 0; i < 4; i++) { out += CODE_ABC[h % CODE_ABC.length]; h = Math.floor(h / CODE_ABC.length); }
+  return out;
+}
+export const normCode = (v) => String(v || "").trim().replace(/[ıi]/g, "I").toUpperCase();
+export async function givePrize(uid) {
+  const me = auth.currentUser;
+  await setDoc(doc(db, "prizes", uid), {
+    givenAt: serverTimestamp(), by: me.uid,
+    byName: String(panelName() || me.displayName || me.email || "Görevli").slice(0, 80),
+  });
+}
+export const revokePrize = (uid) => deleteDoc(doc(db, "prizes", uid));
+
 // ---- Bingo Kulesi ----
 const msOfClaim = (c) => c?.createdAt?.toMillis?.() || 0;
 let sqCache = { at: 0, list: [] };
@@ -315,6 +366,45 @@ export async function syncTower(uid) {
     console.warn("Kule guncellenemedi", uid, e);
     return null;
   }
+}
+
+// ---- Ekipler ----
+// Giriste ekip dolu cikarsa App bu mesaji bir kez gosterir
+let teamNotice = "";
+export const takeTeamNotice = () => { const m = teamNotice; teamNotice = ""; return m; };
+const tkey = (t) => String(t || "").toLocaleLowerCase("tr");
+// Ekipteki kisi sayilari (kule kayitlarindan)
+export async function teamCounts() {
+  const s = await getDocs(collection(db, "board"));
+  const m = {};
+  s.forEach((d) => { const k = tkey(d.data().team); if (k) m[k] = (m[k] || 0) + 1; });
+  return m;
+}
+// Ekip adini dogrula: liste varsa listedeki yazimi dondurur; dolu ise hata verir
+export async function checkTeam(team, uid) {
+  const t = cleanTeam(team);
+  if (!t) return "";
+  const s = (await getDoc(doc(db, "config", "settings"))).data() || {};
+  const list = s.teams || [];
+  if (!list.length) return t;
+  const canon = list.find((x) => tkey(x) === tkey(t));
+  if (!canon) throw new GameError(`"${t}" ekip listesinde yok. Ekibini listeden seç.`);
+  const max = s.teamMax || 5;
+  const counts = await teamCounts();
+  let n = counts[tkey(canon)] || 0;
+  if (uid) {
+    const mine = await getDoc(doc(db, "board", uid));
+    if (mine.exists() && tkey(mine.data().team) === tkey(canon)) n -= 1;
+  }
+  if (n >= max) throw new GameError(`${canon} ekibi dolu (${max}/${max}). Kartın ekipsiz açıldı; kartındaki avatarına dokunup başka bir ekip seçebilirsin.`);
+  return canon;
+}
+// Oyuncu ekibini degistirir (kart + kule)
+export async function changeTeam(uid, team) {
+  const t = await checkTeam(team, uid);
+  await updateDoc(doc(db, "users", uid), { team: t });
+  await setDoc(doc(db, "board", uid), { team: t }, { merge: true });
+  return t;
 }
 
 // Oyuncu: kendi kule kaydi (ad, ekip, avatar)

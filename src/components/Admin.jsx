@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   collection, collectionGroup, onSnapshot, doc, setDoc, deleteDoc, writeBatch, query, orderBy,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import QRCode from "qrcode";
-import { reviewTask, setStaff, removeStaff, changePanelPassword, staffMarkDone, removeClaim } from "../game";
+import { reviewTask, setStaff, removeStaff, changePanelPassword, staffMarkDone, removeClaim, givePrize, revokePrize, prizeCode, normCode, purgeMedia } from "../game";
 import { auth, ADMIN_EMAILS } from "../firebase";
-import { scoreboard, winners, toCsv, gridCols, isFilled, findBingos } from "../logic";
+import { scoreboard, winners, toCsv, gridCols, isFilled, findBingos, reviewPriority } from "../logic";
 import { DEFAULT_TASKS, KIND_LABEL, kindOf } from "../tasks";
 
 const KIND_ICON_MINI = { none: "✋", photo: "📷", shot: "📱", video: "🎬" };
@@ -25,7 +25,7 @@ const TABS = [
 ];
 export const ROLE_NAMES = { admin: "Yönetici", reviewer: "Görevli" };
 
-export default function Admin({ settings, role, panel }) {
+export default function Admin({ settings, role, panel, prizes = {} }) {
   const isAdmin = role === "owner" || role === "admin";
   const [tab, setTab] = useState("review");
   const [staff, setStaffList] = useState([]);
@@ -57,6 +57,12 @@ export default function Admin({ settings, role, panel }) {
   const players = useMemo(() => users.filter((u) => !u.email || !staffEmails.has(u.email.toLowerCase())), [users, staffEmails]);
   const rows = useMemo(() => scoreboard(players, byUser, squares, msOf, opts), [players, byUser, squares, settings.columns]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingCount = claims.filter((c) => c.status === "pending" && sqMap[c.sq]).length;
+  // Bekleyenler: once bingo tamamlayanlar (ilk bingo en once), sonra en eski
+  const prioOf = (c) => reviewPriority(c.sq, squares, byUser[c.uid], opts);
+  const pendingSorted = useMemo(() => claims
+    .filter((c) => c.status === "pending" && sqMap[c.sq])
+    .map((c) => ({ c, p: prioOf(c) }))
+    .sort((a, b) => b.p - a.p || (msOf(a.c) || 0) - (msOf(b.c) || 0)), [claims, squares, byUser, settings.columns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Inceleme penceresi (her sekmeden acilabilir)
   const [open, setOpen] = useState(null); // {uid, sq}
@@ -73,21 +79,22 @@ export default function Admin({ settings, role, panel }) {
       {err && <p className="error">Veri okunamadı: {err}. Kuralları yüklediniz mi ve hesabınıza rol atandı mı?</p>}
       {!isAdmin && tab === "review" && <p className="muted small">Görevli olarak oyuncuların yüklediği fotoğrafları kontrol edip onaylıyorsun. Şüphelendiğin görevi oyuncudan yanında tekrar yapmasını isteyebilirsin.</p>}
 
-      {tab === "review" && <ReviewQueue claims={claims} userMap={userMap} sqMap={sqMap} onOpen={setOpen} />}
+      {tab === "review" && <ReviewQueue claims={claims} pendingSorted={pendingSorted} userMap={userMap} sqMap={sqMap} onOpen={setOpen} />}
       {tab === "players" && <Players rows={rows} squares={squares} byUser={byUser} opts={opts} onOpen={setOpen} />}
-      {tab === "winners" && <Winners rows={rows} settings={settings} />}
+      {tab === "winners" && <><Winners rows={rows} settings={settings} /><PrizeDesk rows={rows} settings={settings} prizes={prizes} /></>}
       {tab === "team" && isAdmin && <Team staff={staff} />}
       {tab === "tasks" && isAdmin && <Tasks squares={squares} />}
       {tab === "settings" && isAdmin && <Settings settings={settings} />}
       {tab === "settings" && panel && <PanelPassword />}
+      {tab === "settings" && isAdmin && <PurgeMedia claims={claims} />}
 
       {open && (
         <ReviewModal
           key={`${open.uid}/${open.sq}`}
           claim={byUser[open.uid]?.[open.sq]} user={userMap[open.uid]} square={sqMap[open.sq]}
+          prio={reviewPriority(open.sq, squares, byUser[open.uid], opts)}
           next={() => {
-            const n = claims.filter((c) => c.status === "pending" && sqMap[c.sq] && !(c.uid === open.uid && c.sq === open.sq))
-              .sort((a, b) => (msOf(a) || 0) - (msOf(b) || 0))[0];
+            const n = pendingSorted.map((x) => x.c).find((c) => !(c.uid === open.uid && c.sq === open.sq));
             setOpen(n ? { uid: n.uid, sq: n.sq } : null);
           }}
           onClose={() => setOpen(null)}
@@ -97,12 +104,16 @@ export default function Admin({ settings, role, panel }) {
   );
 }
 
-function ReviewQueue({ claims, userMap, sqMap, onOpen }) {
+const PRIO_TAG = { 2: "🏆 İlk bingo!", 1: "⚡ Bingo yaptırır" };
+
+function ReviewQueue({ claims, pendingSorted, userMap, sqMap, onOpen }) {
   const [filter, setFilter] = useState("pending");
   const [limit, setLimit] = useState(30);
-  const list = claims
+  const prio = new Map(pendingSorted.map((x) => [x.c, x.p]));
+  const list = filter === "pending" ? pendingSorted.map((x) => x.c) : claims
     .filter((c) => sqMap[c.sq] && (filter === "all" || c.status === filter))
-    .sort((a, b) => filter === "pending" ? (msOf(a) || 0) - (msOf(b) || 0) : (msOf(b) || 0) - (msOf(a) || 0));
+    .sort((a, b) => (msOf(b) || 0) - (msOf(a) || 0));
+  const hot = pendingSorted.filter((x) => x.p > 0).length;
   const counts = { pending: 0, approved: 0, rejected: 0 };
   claims.forEach((c) => { if (sqMap[c.sq] && counts[c.status] != null) counts[c.status]++; });
 
@@ -113,12 +124,14 @@ function ReviewQueue({ claims, userMap, sqMap, onOpen }) {
           <button key={k} className={filter === k ? "on" : ""} onClick={() => { setFilter(k); setLimit(30); }}>{l}</button>
         ))}
       </div>
+      {filter === "pending" && list.length > 0 && <p className="muted small queue-hint">{hot ? <><b className="ok">{hot}</b> gönderi onaylanınca bingo tamamlanıyor; en üstte onlar var. </> : ""}Sonra en eski gönderi gelir. İncelemede kısayollar: <kbd>O</kbd> onayla · <kbd>R</kbd> reddet · <kbd>→</kbd> atla.</p>}
       {list.length === 0 && <p className="empty">{filter === "pending" ? "Bekleyen fotoğraf yok. 🎉" : "Kayıt yok."}</p>}
       <div className="queue">
         {list.slice(0, limit).map((c) => {
           const s = sqMap[c.sq];
           return (
-            <button key={`${c.uid}/${c.sq}`} className={`qcard st-${c.status}`} onClick={() => onOpen({ uid: c.uid, sq: c.sq })}>
+            <button key={`${c.uid}/${c.sq}`} className={`qcard st-${c.status} ${prio.get(c) ? "hot p" + prio.get(c) : ""}`} onClick={() => onOpen({ uid: c.uid, sq: c.sq })}>
+              {prio.get(c) ? <span className="qprio">{PRIO_TAG[prio.get(c)]}</span> : null}
               {hasThumb(c) ? <Thumb uid={c.uid} sq={c.sq} stamp={msOf(c)} className="qimg" />
                 : <span className="qimg qicon">{MEDIA_ICON[c.media || "photo"]}</span>}
               <span className="qbody">
@@ -135,10 +148,23 @@ function ReviewQueue({ claims, userMap, sqMap, onOpen }) {
   );
 }
 
-function ReviewModal({ claim, user, square, next, onClose }) {
+function ReviewModal({ claim, user, square, next, onClose, prio = 0 }) {
   const [note, setNote] = useState(claim?.reviewNote || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const actRef = useRef(null);
+  // Klavye: O = onayla, R = reddet, sag ok = atla (yazi alanindayken calismaz)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
+      const k = e.key.toLocaleLowerCase("tr");
+      if (k === "o") { e.preventDefault(); actRef.current?.("approved"); }
+      else if (k === "r") { e.preventDefault(); actRef.current?.("rejected"); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); next(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [next]);
   if (!square) return null;
   if (!claim) return <NotSubmitted uid={user?.uid} user={user} square={square} onClose={onClose} />;
 
@@ -150,6 +176,7 @@ function ReviewModal({ claim, user, square, next, onClose }) {
       if (status !== "pending") next(); else onClose();
     } catch (e) { setErr(e.message); setBusy(false); }
   };
+  actRef.current = busy || claim.byStaff ? null : act;
 
   return (
     <Modal onClose={onClose} wide>
@@ -159,6 +186,7 @@ function ReviewModal({ claim, user, square, next, onClose }) {
           <p className="eyebrow">Görev {String(square.index + 1).padStart(2, "0")} · {KIND_LABEL[kindOf(square)]}
             {square.story && <span className="tag st-story">SARI</span>}</p>
           <h2 className="task-title">{square.icon} {square.title}</h2>
+          {claim.status === "pending" && prio > 0 && <p className="prio-note">{prio === 2 ? "🏆 Onaylarsan bu oyuncu İLK bingosunu yapar." : "⚡ Onaylarsan bu oyuncu bir bingo daha yapar."}</p>}
           <p className="task-text">{square.text}</p>
           <dl className="meta">
             <dt>Oyuncu</dt><dd>{user?.name || "?"} <small className="muted">{user?.team || user?.email}</small></dd>
@@ -179,6 +207,7 @@ function ReviewModal({ claim, user, square, next, onClose }) {
             <CutButton variant="danger" onClick={() => act("rejected")} disabled={busy}>✕ Reddet</CutButton>
             <CutButton variant="ok" onClick={() => act("approved")} disabled={busy}>✓ Onayla</CutButton>
           </div>
+          {claim.status === "pending" && <p className="muted small kbd-hint"><kbd>O</kbd> onayla · <kbd>R</kbd> reddet · <kbd>→</kbd> sonrakine atla</p>}
           {claim.byStaff
             ? <button className="link small" onClick={async () => {
                 if (!(await askConfirm({ title: "Yerinde onay kaldırılsın mı?", text: "Görev oyuncunun kartında yeniden boş görünür.", ok: "Kaldır", danger: true }))) return;
@@ -260,6 +289,57 @@ function MiniBoard({ uid, name, squares, claims, opts, onOpen }) {
         })}
       </div>
     </div>
+  );
+}
+
+// Odul masasi: bingo yapanlar ilk bingo sirasiyla; kodla ara, odulu ver / geri al
+function PrizeDesk({ rows, settings, prizes }) {
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const limit = settings.prizeCount || 0;
+  const all = rows.filter((r) => r.verifiedAt != null).sort((a, b) => a.verifiedAt - b.verifiedAt);
+  const given = Object.keys(prizes).length;
+  const needle = q.trim().toLocaleLowerCase("tr");
+  const list = needle ? all.filter((r) => prizeCode(r.uid) === normCode(q)
+    || `${r.name} ${r.team || ""}`.toLocaleLowerCase("tr").includes(needle)) : all;
+  const act = async (r) => {
+    setErr("");
+    const has = !!prizes[r.uid];
+    if (has && !(await askConfirm({ title: "Ödül geri alınsın mı?", text: `${r.name} için teslim kaydı silinir.`, ok: "Geri al", danger: true }))) return;
+    if (!has && limit && given >= limit && !(await askConfirm({ title: "Ödüller bitti", text: `${limit} ödülün hepsi verilmiş görünüyor. Yine de ${r.name} için kaydedilsin mi?`, ok: "Yine de ver" }))) return;
+    setBusy(r.uid);
+    try { await (has ? revokePrize(r.uid) : givePrize(r.uid)); }
+    catch (e) { setErr(e.message); }
+    setBusy("");
+  };
+  return (
+    <section className="panel prize-desk">
+      <div className="pd-head">
+        <div><h3>🎁 Ödül masası</h3><p className="muted small">Oyuncu ekranındaki 4 haneli kodu yaz ya da adını ara. Sıra ilk bingo zamanına göre.</p></div>
+        <div className="pd-count"><b>{given}{limit ? ` / ${limit}` : ""}</b><small>{limit ? "ödül verildi" : "ödül verildi (sınırsız)"}</small></div>
+      </div>
+      <input className="search" placeholder="Kod (ör. 7K2Q) ya da ad" value={q} onChange={(e) => setQ(e.target.value)} />
+      {err && <p className="error">{err}</p>}
+      {list.length === 0 ? <p className="empty">{all.length ? "Eşleşen oyuncu yok." : "Henüz onaylı bingo yok."}</p> : (
+        <ul className="pd-list">
+          {list.map((r) => {
+            const i = all.indexOf(r) + 1;
+            const p = prizes[r.uid];
+            const outOfRange = limit && i > limit;
+            return (
+              <li key={r.uid} className={p ? "given" : outOfRange ? "out" : ""}>
+                <span className="pd-rank">{i}.</span>
+                <span className="pd-name"><b>{r.name}</b><small>{[r.team, fmtTime(r.verifiedAt)].filter(Boolean).join(" · ")}</small></span>
+                <code className="pd-code">{prizeCode(r.uid)}</code>
+                <span className="pd-state">{p ? <>✓ Verildi<small>{p.byName}</small></> : outOfRange ? <>Sıra dışı<small>ilk {limit} kişi</small></> : "Bekliyor"}</span>
+                <button className={p ? "link" : "cut-mini"} disabled={busy === r.uid} onClick={() => act(r)}>{p ? "Geri al" : "🎁 Ödülü ver"}</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -479,6 +559,17 @@ function Tasks({ squares }) {
 const toLocal = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
 const fromLocal = (v) => (v ? new Date(v).getTime() : 0);
 
+// Ekip listesi: satir satir, bosluklari temizle, tekrarlari (buyuk/kucuk harf duyarsiz) at, en fazla 60
+function parseTeams(text) {
+  const seen = new Set(); const out = [];
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const t = raw.replace(/\s+/g, " ").trim().slice(0, 60);
+    const k = t.toLocaleLowerCase("tr");
+    if (t && !seen.has(k)) { seen.add(k); out.push(t); }
+  }
+  return out.slice(0, 60);
+}
+
 function Settings({ settings }) {
   const [f, setF] = useState(() => ({ ...DEFAULT_SETTINGS, ...settings }));
   const [msg, setMsg] = useState("");
@@ -491,6 +582,9 @@ function Settings({ settings }) {
         eventName: f.eventName.slice(0, 60), eventInfo: (f.eventInfo || "").slice(0, 120), igTag: (f.igTag || "").slice(0, 40),
         gameOpen: !!f.gameOpen, openAt: Math.round(Number(f.openAt) || 0), closeAt: Math.round(Number(f.closeAt) || 0),
         columns: !!f.columns, winnersCount: Math.max(1, Math.min(100, Math.round(Number(f.winnersCount) || 10))),
+        prizeCount: Math.max(0, Math.min(500, Math.round(Number(f.prizeCount) || 0))),
+        teamMax: Math.max(1, Math.min(20, Math.round(Number(f.teamMax) || 5))),
+        teams: parseTeams(f.teamsText ?? (f.teams || []).join("\n")),
       });
       setMsg("Ayarlar kaydedildi.");
     } catch (x) { setMsg(`Kaydedilemedi: ${x.message}`); }
@@ -509,7 +603,14 @@ function Settings({ settings }) {
         <label className="field"><span>Bitiş (isteğe bağlı)</span><input type="datetime-local" value={toLocal(f.closeAt)} onChange={(e) => setF({ ...f, closeAt: fromLocal(e.target.value) })} /></label>
       </div>
       <label className="check"><input type="checkbox" checked={f.columns} onChange={set("columns")} /><span>Dikey sütunlar da bingo sayılsın (varsayılan: yalnızca soldan sağa düz ve çapraz)</span></label>
-      <label className="field narrowf"><span>Kazananlar ekranında kişi</span><input type="number" min={1} max={100} value={f.winnersCount} onChange={set("winnersCount")} /></label>
+      <div className="two">
+        <label className="field"><span>Kazananlar ekranında kişi</span><input type="number" min={1} max={100} value={f.winnersCount} onChange={set("winnersCount")} /></label>
+        <label className="field"><span>Ödül sayısı (0 = her bingo yapana)</span><input type="number" min={0} max={500} value={f.prizeCount} onChange={set("prizeCount")} /></label>
+      </div>
+      <label className="field"><span>Ekipler (her satıra bir ekip; boş bırakılırsa oyuncu ekip adını kendisi yazar)</span>
+        <textarea rows={6} placeholder={"Pixel Pirates\nBug Hunters\n…"} value={f.teamsText ?? (f.teams || []).join("\n")} onChange={(e) => setF({ ...f, teamsText: e.target.value })} />
+      </label>
+      <label className="field narrowf"><span>Ekip başına en fazla kişi</span><input type="number" min={1} max={20} value={f.teamMax} onChange={set("teamMax")} /></label>
       {msg && <p className="toast inline">{msg}</p>}
       <div className="row"><CutButton variant="light">Kaydet</CutButton></div>
     </form>
@@ -518,6 +619,36 @@ function Settings({ settings }) {
 }
 
 // Ortak yonetim sifresini degistir. Yeni sifreyi tum ekibe iletmek gerekir.
+// Etkinlik sonrasi: tum fotograf ve videolari sil (KVKK, depolama maliyeti)
+function PurgeMedia({ claims }) {
+  const [txt, setTxt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const withMedia = claims.filter((c) => c.media && c.media !== "none" && c.media !== "link" || c.videoPath);
+  const videos = withMedia.filter((c) => c.videoPath).length;
+  const run = async () => {
+    if (!(await askConfirm({ title: "Tüm dosyalar silinsin mi?", text: `${withMedia.length} gönderinin fotoğraf/videosu kalıcı olarak silinir. Görev durumları, kule ve kazananlar listesi kalır. Bu işlem geri alınamaz.`, ok: "Kalıcı olarak sil", danger: true }))) return;
+    setBusy(true); setMsg("");
+    try {
+      const r = await purgeMedia(claims, (d, t) => setMsg(`Siliniyor… ${d}/${t}`));
+      setMsg(`Bitti: ${r.done} gönderinin dosyaları silindi.${r.failed ? ` ${r.failed} video silinemedi, tekrar deneyin.` : ""}`);
+      setTxt("");
+    } catch (e) { setMsg(`Hata: ${e.message}`); }
+    setBusy(false);
+  };
+  return (
+    <section className="panel form danger-zone" style={{ marginTop: 14 }}>
+      <h3>🧹 Etkinlik sonrası temizlik</h3>
+      <p className="muted small">Aydınlatma metninde söz verildiği gibi, etkinlik bittikten sonra en geç 30 gün içinde fotoğraf ve videoları silin.
+        Görev durumları, kule, kazananlar ve CSV kalır; yalnızca dosyalar gider. Önce gerekirse Kazananlar sekmesinden CSV alın.</p>
+      <p><b>{withMedia.length}</b> gönderide dosya var ({videos} video).</p>
+      <label className="field narrowf"><span>Onaylamak için <b>SİL</b> yazın</span><input value={txt} onChange={(e) => setTxt(e.target.value)} /></label>
+      {msg && <p className="toast inline">{msg}</p>}
+      <div className="row"><CutButton variant="danger" type="button" onClick={run} disabled={busy || txt.trim().toLocaleUpperCase("tr") !== "SİL" || !withMedia.length}>Tüm fotoğraf ve videoları sil</CutButton></div>
+    </section>
+  );
+}
+
 function PanelPassword() {
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");

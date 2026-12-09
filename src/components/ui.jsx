@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { loadThumb, loadProof, videoUrlOf } from "../game";
 import { bytesToUrl } from "../image";
 
@@ -20,20 +21,30 @@ export function CutButton({ variant = "light", className = "", children, ...rest
   );
 }
 
+// Pencere: body'ye tasinir (form icinden acilsa bile formu gondermez); ic ice acilirsa Esc yalnizca en ustekini kapatir
 export function Modal({ onClose, children, wide }) {
+  const ref = useRef(null);
   useEffect(() => {
-    const k = (e) => e.key === "Escape" && onClose();
+    const k = (e) => {
+      if (e.key !== "Escape") return;
+      const all = document.querySelectorAll(".modal");
+      if (all[all.length - 1] === ref.current) onClose();
+    };
     addEventListener("keydown", k);
     document.body.classList.add("noscroll");
-    return () => { removeEventListener("keydown", k); document.body.classList.remove("noscroll"); };
+    return () => {
+      removeEventListener("keydown", k);
+      if (document.querySelectorAll(".modal").length <= 1) document.body.classList.remove("noscroll");
+    };
   }, [onClose]);
-  return (
-    <div className="modal" onClick={onClose} role="dialog" aria-modal="true">
+  return createPortal(
+    <div ref={ref} className="modal" onClick={(e) => { e.stopPropagation(); onClose(); }} role="dialog" aria-modal="true">
       <div className={`sheet ${wide ? "wide" : ""}`} onClick={(e) => e.stopPropagation()}>
-        <button className="x" onClick={onClose} aria-label="Kapat">×</button>
+        <button type="button" className="x" onClick={onClose} aria-label="Kapat">×</button>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -207,5 +218,69 @@ export function WinCondition({ columns = false, compact = false }) {
         <small>{columns ? "Dikey sütunlar da sayılır." : "Dikey sütunlar sayılmaz."} Hattaki 5 görevin hepsi onaylanınca bingo olur.</small>
       </p>
     </div>
+  );
+}
+
+// Ekip alani: yonetim ekip listesi girdiyse listeden secilir (dolu ekipler kapali), yoksa serbest yazilir.
+// counts: { "ekip adi (kucuk harf)": kisi } — yalnizca giris yapilmisken bilinir.
+export function TeamField({ settings, value, onChange, counts = null, current = "" }) {
+  const teams = settings?.teams || [];
+  const max = settings?.teamMax || 5;
+  if (!teams.length) {
+    return (
+      <label className="field"><span>Ekibin <em>(isteğe bağlı)</em></span>
+        <input maxLength={60} placeholder="Örn. Pixel Pirates" value={value} onChange={(e) => onChange(e.target.value)} /></label>
+    );
+  }
+  const key = (t) => String(t || "").toLocaleLowerCase("tr");
+  return (
+    <label className="field"><span>Ekibin <em>(en fazla {max} kişi)</em></span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">— Ekibim yok / sonra seçerim —</option>
+        {teams.map((t) => {
+          const n = counts ? (counts[key(t)] || 0) - (key(t) === key(current) ? 1 : 0) : null;
+          const full = n != null && n >= max;
+          return <option key={t} value={t} disabled={full}>{t}{n != null ? ` (${n}/${max}${full ? " · dolu" : ""})` : ""}</option>;
+        })}
+      </select>
+    </label>
+  );
+}
+
+// KVKK aydinlatma metni (kisa, etkinlige ozel). Metni organizasyon kendi hukuki metniyle degistirebilir.
+export function PrivacyText({ settings }) {
+  return (
+    <div className="privacy">
+      <p><b>{settings?.eventName || "Etkinlik"}</b> bingo oyunu için GG Lab (Akdeniz Üniversitesi oyun ve oyunlaştırma topluluğu) aşağıdaki verileri işler:</p>
+      <ul>
+        <li><b>Ne:</b> yazdığın ad, ekip, seçtiğin avatar; görevler için yüklediğin fotoğraf ve videolar, görev notların; Google'a bağlarsan e-posta adresin.</li>
+        <li><b>Neden:</b> oyunu yürütmek, görevleri kontrol edip onaylamak, Bingo Kulesi'ni ve kazananları göstermek, ödülleri teslim etmek.</li>
+        <li><b>Kim görür:</b> adın, ekibin, avatarın ve bingo sayın kuledeki tüm katılımcılara görünür. Fotoğraf ve videolarını yalnızca sen ve organizasyon ekibi görür; izin almadan paylaşılmaz.</li>
+        <li><b>Nerede:</b> Google Firebase (bulut) üzerinde saklanır.</li>
+        <li><b>Ne kadar:</b> fotoğraf ve videolar etkinlik bittikten sonra en geç 30 gün içinde silinir. Ad ve sonuç listesi etkinlik kaydı olarak tutulabilir.</li>
+        <li><b>Hakların:</b> KVKK 11. madde kapsamında verilerine erişme, düzeltilmesini ya da silinmesini isteme hakkın var. Görevlilere ya da GG Lab'e (gglabakdeniz.com) ulaşman yeterli.</li>
+      </ul>
+      <p className="muted small">Fotoğraflarda başka kişiler varsa onların da iznini alarak çek.</p>
+    </div>
+  );
+}
+
+export function ConsentCheck({ settings, checked, onChange }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <label className="check consent">
+        <input type="checkbox" required checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span><button type="button" className="link inline" onClick={() => setOpen(true)}>Aydınlatma metnini</button> okudum; adımın ve avatarımın kulede görünmesini, yüklediğim fotoğraf/videoların organizasyon ekibince incelenmesini kabul ediyorum.</span>
+      </label>
+      {open && (
+        <Modal onClose={() => setOpen(false)}>
+          <p className="eyebrow">KVKK</p>
+          <h2 className="task-title">Aydınlatma metni</h2>
+          <PrivacyText settings={settings} />
+          <CutButton variant="light" type="button" onClick={() => { onChange(true); setOpen(false); }}>Okudum, kabul ediyorum <i>→</i></CutButton>
+        </Modal>
+      )}
+    </>
   );
 }

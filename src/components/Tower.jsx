@@ -84,7 +84,8 @@ function Floor({ n, top, people, meUid }) {
   );
 }
 
-export default function Tower({ uid, settings, squareCount = 25, tower }) {
+export default function Tower({ uid, settings, squareCount = 25, tower, prizes = {} }) {
+  const prizeLeft = settings.prizeCount ? Math.max(0, settings.prizeCount - Object.keys(prizes).length) : null;
   const { ranked, me, entries } = tower;
   const wrap = useRef(null);
   const floors = Math.max(1, towerFloors(squareCount, { columns: !!settings.columns }));
@@ -127,6 +128,7 @@ export default function Tower({ uid, settings, squareCount = 25, tower }) {
             <div><b>{me.rank}. sıradasın</b><small>{me.lines ? `${me.lines}. kat · ${me.lines} bingo` : "Başlangıçtasın · ilk bingoyu yap!"}</small></div>
           </div>
         )}
+        {prizeLeft != null && <div className={`prize-left ${prizeLeft ? "" : "none"}`}><b>{prizeLeft}</b><small>{prizeLeft ? "ödül kaldı 🎁" : "ödüller bitti"}</small></div>}
         <button className="link small" onClick={full}>⛶ Tam ekran</button>
       </div>
 

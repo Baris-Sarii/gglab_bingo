@@ -215,6 +215,29 @@ await no("gecersiz bingo sayisi", updateDoc(doc(panel, "board", "alice"), { line
 await ok("gorevli kaydi olmayan oyuncu icin kule kaydi acar", setDoc(doc(panel, "board", "bob"), { name: "Bob", team: "", lines: 0, lineTimes: [], approved: 1, updatedAt: serverTimestamp() }));
 await no("oyuncu baskasini silemez", deleteDoc(doc(alice, "board", "bob")));
 
+console.log("Odul teslimi");
+const prize = (db) => ({ givenAt: serverTimestamp(), by: db === panel ? "panel" : "adm", byName: "Ayse" });
+await ok("gorevli bingo yapan oyuncuya odul verir", setDoc(doc(panel, "prizes", "alice"), prize(panel)));
+await ok("oyuncu odul listesini okur", getDocs(collection(alice, "prizes")));
+await no("bingosu olmayana odul verilemez", setDoc(doc(panel, "prizes", "bob"), prize(panel)));
+await no("kule kaydi olmayana odul verilemez", setDoc(doc(panel, "prizes", "nobody"), prize(panel)));
+await no("oyuncu kendine odul yazamaz", setDoc(doc(alice, "prizes", "alice"), { givenAt: serverTimestamp(), by: "alice" }));
+await no("baskasi adina odul kaydi", setDoc(doc(adm, "prizes", "alice"), { givenAt: serverTimestamp(), by: "panel" }));
+await no("oyuncu odulu silemez", deleteDoc(doc(alice, "prizes", "alice")));
+await ok("gorevli odulu geri alir", deleteDoc(doc(panel, "prizes", "alice")));
+await no("girissiz odul listesi okunamaz", getDocs(collection(anon, "prizes")));
+
+console.log("Ekip listesi, odul sayisi, KVKK onayi");
+await ok("ayarlara ekip listesi ve odul sayisi", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, openAt: 0, closeAt: 0, prizeCount: 10, teams: ["Pixel", "Bug Hunters"], teamMax: 5 }));
+await no("gecersiz odul sayisi", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, prizeCount: -1 }));
+await no("gecersiz ekip siniri", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, teamMax: 0 }));
+await no("ekip listesi liste olmali", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, teams: "Pixel" }));
+await setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, openAt: 0, closeAt: 0 });
+const kv = anonCtx("kvkk1");
+await ok("onay zamaniyla profil", setDoc(doc(kv, "users", "kvkk1"), { name: "Kvkk", team: "", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+const kv2 = anonCtx("kvkk2");
+await no("onay zamani sahte olamaz", setDoc(doc(kv2, "users", "kvkk2"), { name: "Kvkk", team: "", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: new Date(0) }));
+
 console.log("Geri alma");
 await no("onaylanmis gorevi geri alma", withdraw(alice, "alice", "g01"));
 await ok("reddedilen gorevi geri alma", withdraw(alice, "alice", "g02"));

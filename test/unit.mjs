@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {
   bingoLines, findBingos, cardsToBingo, firstBingoAt, isGameOpen, score, pad4,
-  cleanUrl, cleanInstagram, scoreboard, winners, toCsv, gridCols, towerProgress, towerFloors, rankTower,
+  cleanUrl, cleanInstagram, scoreboard, winners, toCsv, gridCols, towerProgress, towerFloors, rankTower, reviewPriority,
 } from "../src/logic.js";
 import { DEFAULT_TASKS, kindOf, needsImage } from "../src/tasks.js";
 
@@ -127,6 +127,17 @@ t("kule siralamasi: cok bingo, sonra erken ulasan", () => {
     { name: "E", lines: 1, lineTimes: [200], approved: 5 },
   ]).map((x) => x.name);
   assert.deepEqual(r, ["B", "A", "E", "C", "D"]);
+});
+t("onay kuyrugu: bingo tamamlayan gonderi one cikar", () => {
+  const sq = Array.from({ length: 25 }, (_, i) => ({ id: "s" + i }));
+  const cl = { s0: { status: "approved" }, s1: { status: "approved" }, s2: { status: "approved" }, s3: { status: "approved" }, s4: { status: "pending" }, s9: { status: "pending" } };
+  assert.equal(reviewPriority("s4", sq, cl), 2); // ilk bingo
+  assert.equal(reviewPriority("s9", sq, cl), 0); // hat tamamlamaz
+  for (const i of [5, 6, 7, 8]) cl["s" + i] = { status: "approved" };
+  cl.s4.status = "approved";
+  assert.equal(reviewPriority("s9", sq, cl), 1); // ikinci bingo
+  assert.equal(reviewPriority("s20", sq, {}), 0);
+  assert.equal(reviewPriority("yok", sq, cl), 0);
 });
 console.log(`
 ${n} birim testi gecti.`);

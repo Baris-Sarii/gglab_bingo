@@ -4,37 +4,83 @@ import { db } from "../firebase";
 import { findBingos, cardsToBingo, gridCols, isGameOpen, score } from "../logic";
 import Confetti from "./Confetti";
 import TaskModal from "./TaskModal";
-import { linkGoogle, saveTowerProfile } from "../game";
+import { linkGoogle, saveTowerProfile, prizeCode, changeTeam } from "../game";
+import { firstBingoOrder } from "../prizes";
 import { Avatar, AvatarPicker, validAvatar, randomAvatar } from "./Avatar";
-import { Modal, CutButton, WinCondition } from "./ui";
+import { Modal, CutButton, WinCondition, TeamField } from "./ui";
 import { kindOf } from "../tasks";
 
 const KIND_ICON = { none: "✋", photo: "📷", shot: "📱", video: "🎬" };
 import { Thumb, STATUS, msOf } from "./ui";
 
 // Avatar sec / degistir (kulede seni temsil eder)
-function AvatarEdit({ uid, profile, initial, first, onClose }) {
+function AvatarEdit({ uid, profile, setProfile, settings, entries, initial, first, onClose }) {
   const [a, setA] = useState(() => (validAvatar(initial) ? initial : randomAvatar()));
+  const [team, setTeam] = useState(profile.team || "");
+  const counts = {};
+  for (const e of entries || []) { const k = String(e.team || "").toLocaleLowerCase("tr"); if (k) counts[k] = (counts[k] || 0) + 1; }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const save = async () => {
     setBusy(true); setErr("");
-    try { await saveTowerProfile(uid, { name: profile.name, team: profile.team, avatar: a }); onClose(); }
+    try {
+      let t = profile.team || "";
+      if (team !== t) { t = await changeTeam(uid, team); setProfile?.({ ...profile, team: t }); }
+      await saveTowerProfile(uid, { name: profile.name, team: t, avatar: a });
+      onClose();
+    }
     catch (e) { setErr(e.message); setBusy(false); }
   };
   return (
     <Modal onClose={busy ? () => {} : onClose}>
       <p className="eyebrow">Bingo Kulesi</p>
-      <h2 className="task-title">{first ? "Avatarını oluştur" : "Avatarını değiştir"}</h2>
+      <h2 className="task-title">{first ? "Avatarını oluştur" : "Avatar ve ekip"}</h2>
       {first && <p className="muted small">Her bingo yaptığında avatarın kulede bir kat tırmanır; herkes kimin nerede olduğunu canlı görür.</p>}
       <AvatarPicker value={a} onChange={setA} />
+      <TeamField settings={settings} value={team} onChange={setTeam} counts={entries ? counts : null} current={profile.team} />
       {err && <p className="error">{err}</p>}
       <CutButton variant="light" onClick={save} disabled={busy}>{busy ? "Kaydediliyor…" : "Kaydet"} <i>→</i></CutButton>
     </Modal>
   );
 }
 
-export default function Board({ user, profile, setProfile, settings, onScore, onLinked, tower, onTower }) {
+// Bingo yapan oyuncuya odul karti: masaya gel + kod; verildiyse teslim bilgisi
+function PrizeCard({ uid, me, entries, prizes, settings }) {
+  if (!me || (me.lines || 0) < 1) return null;
+  const mine = prizes?.[uid];
+  const limit = settings.prizeCount || 0;
+  const order = firstBingoOrder(entries).findIndex((e) => e.uid === uid) + 1;
+  const given = Object.keys(prizes || {}).length;
+  if (mine) {
+    const t = mine.givenAt?.toDate?.();
+    return (
+      <section className="prize-card done">
+        <span className="pc-icon">🎁</span>
+        <div><b>Ödülünü aldın ✓</b><small>{t ? t.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : ""}{mine.byName ? ` · ${mine.byName}` : ""} · Kulede tırmanmaya devam!</small></div>
+      </section>
+    );
+  }
+  if (limit && order > limit) {
+    return (
+      <section className="prize-card out">
+        <span className="pc-icon">🎉</span>
+        <div><b>Bingo yaptın!</b><small>Ödüller ilk {limit} kişiye; sen {order}. oldun. Kulede tırmanmaya devam, zirve seni bekliyor!</small></div>
+      </section>
+    );
+  }
+  return (
+    <section className="prize-card">
+      <span className="pc-icon">🏆</span>
+      <div>
+        <b>BİNGO! Ödülünü almak için organizasyon masasına gel.</b>
+        <small>Görevliye bu ekranı ve kodunu göster.{limit ? ` Kalan ödül: ${Math.max(0, limit - given)}/${limit}` : ""}</small>
+      </div>
+      <span className="pc-code" aria-label="Ödül kodu">{prizeCode(uid)}</span>
+    </section>
+  );
+}
+
+export default function Board({ user, profile, setProfile, settings, onScore, onLinked, tower, onTower, prizes }) {
   const me = tower?.me;
   const [avEdit, setAvEdit] = useState(false);
   const needAvatar = !!tower?.entries && !validAvatar(me?.avatar);
@@ -90,10 +136,11 @@ export default function Board({ user, profile, setProfile, settings, onScore, on
   return (
     <main className="board">
       <Confetti run={confetti} />
+      <PrizeCard uid={user.uid} me={me} entries={tower?.entries || []} prizes={prizes} settings={settings} />
 
       <section className="panel status-panel">
         <div className="tower-chip">
-          <button className="av-btn" onClick={() => setAvEdit(true)} title="Avatarını değiştir"><Avatar a={me?.avatar} name={profile.name} size={46} me /></button>
+          <button className="av-btn" onClick={() => setAvEdit(true)} title="Avatarını ve ekibini değiştir"><Avatar a={me?.avatar} name={profile.name} size={46} me /></button>
           <button className="tc-info" onClick={onTower}>
             <b>🏰 {me?.lines ? `${me.lines}. kat` : "Başlangıç"}</b>
             <small>{me ? `${me.rank}. / ${tower.ranked.length} · Kuleye bak →` : "Kuleye bak →"}</small>
@@ -177,7 +224,7 @@ export default function Board({ user, profile, setProfile, settings, onScore, on
         })}
       </div>
       {toast && <p className="toast" role="status">{toast}</p>}
-      {(avEdit || needAvatar) && <AvatarEdit uid={user.uid} profile={profile} initial={me?.avatar} first={needAvatar} onClose={() => setAvEdit(false)} />}
+      {(avEdit || needAvatar) && <AvatarEdit uid={user.uid} profile={profile} setProfile={setProfile} settings={settings} entries={tower?.entries} initial={me?.avatar} first={needAvatar} onClose={() => setAvEdit(false)} />}
 
       {active && (
         <TaskModal

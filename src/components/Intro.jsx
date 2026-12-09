@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { WinCondition, Modal, CutButton } from "./ui";
+import { WinCondition, TeamField, ConsentCheck, Modal, CutButton } from "./ui";
 import { Avatar, AvatarPicker, randomAvatar } from "./Avatar";
 
 export const INTRO_SEEN = "ggj-intro-seen";
@@ -49,6 +49,7 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [team, setTeam] = useState("");
+  const [consent, setConsent] = useState(false);
   const [avatar, setAvatar] = useState(randomAvatar);
   const steps = [
     {
@@ -110,13 +111,13 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
     steps.push({
       title: "Avatarını oluştur",
       body: (
-        <form id="intro-start" className="intro-start" onSubmit={(e) => { e.preventDefault(); markIntroSeen(); onStart(name, team, avatar); }}>
+        <form id="intro-start" className="intro-start" onSubmit={(e) => { e.preventDefault(); if (!consent) return; markIntroSeen(); onStart(name, team, avatar); }}>
           <AvatarPicker value={avatar} onChange={setAvatar} />
           <div className="two">
             <label className="field"><span>Adın soyadın</span>
               <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <label className="field"><span>Ekibin <em>(isteğe bağlı)</em></span>
-              <input maxLength={60} placeholder="Örn. Pixel Pirates" value={team} onChange={(e) => setTeam(e.target.value)} /></label>
+            <TeamField settings={settings} value={team} onChange={setTeam} />
+            <ConsentCheck settings={settings} checked={consent} onChange={setConsent} />
           </div>
           {error && <p className="error">{error}</p>}
         </form>
@@ -138,7 +139,7 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
           <div className="row">
             {step > 0 && <CutButton variant="ghost" type="button" onClick={() => setStep(step - 1)} disabled={busy}>Geri</CutButton>}
             {!last && <CutButton variant="light" type="button" onClick={() => setStep(step + 1)}>İleri <i>→</i></CutButton>}
-            {last && play && <CutButton variant="light" form="intro-start" disabled={busy || name.trim().length < 2}>{busy ? "Açılıyor…" : "Kartımı aç"} <i>→</i></CutButton>}
+            {last && play && <CutButton variant="light" form="intro-start" disabled={busy || !consent || name.trim().length < 2}>{busy ? "Açılıyor…" : "Kartımı aç"} <i>→</i></CutButton>}
             {last && !play && <CutButton variant="light" type="button" onClick={close}>Anladım</CutButton>}
           </div>
         </div>

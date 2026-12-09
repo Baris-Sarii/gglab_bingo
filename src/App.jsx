@@ -1,14 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, configured, isPanelUser } from "./firebase";
-import { ensureUser, getRole, quickStart, cleanName, googleLogin, finishRedirect, adminLogin, panelName } from "./game";
+import { ensureUser, getRole, quickStart, cleanName, googleLogin, finishRedirect, adminLogin, panelName, takeTeamNotice } from "./game";
 import { useSettings } from "./settings";
 import Board from "./components/Board";
 // Yonetim paneli ayri parcada: oyuncular indirmez
 const Admin = lazy(() => import("./components/Admin"));
-import { Logo, CutButton, Modal, ConfirmHost, askConfirm, JoinCard } from "./components/ui";
+import { Logo, CutButton, Modal, ConfirmHost, askConfirm, JoinCard, TeamField, ConsentCheck } from "./components/ui";
 import Intro, { introSeen } from "./components/Intro";
 import Tower, { useTower, TowerToasts } from "./components/Tower";
+import { usePrizes } from "./prizes";
 
 export const ROLE_LABEL = { owner: "Ana yönetici", admin: "Yönetici", reviewer: "Görevli" };
 
@@ -41,20 +42,19 @@ const IN_APP = typeof navigator !== "undefined" && /FBAN|FBAV|Instagram|Line\/|T
 const inAppNote = "Instagram/WhatsApp içinden açtıysan Google girişi çalışmayabilir: sağ üstteki menüden “Tarayıcıda aç”ı seç.";
 
 // Ad + ekip formu: QR'dan gelen oyuncu sifresiz baslar
-function StartForm({ onStart, busy, cta = "Kartımı aç" }) {
+function StartForm({ onStart, busy, cta = "Kartımı aç", settings }) {
   const [name, setName] = useState("");
   const [team, setTeam] = useState("");
+  const [ok, setOk] = useState(false);
   return (
-    <form className="start-form" onSubmit={(e) => { e.preventDefault(); onStart(name, team); }}>
+    <form className="start-form" onSubmit={(e) => { e.preventDefault(); if (ok) onStart(name, team); }}>
       <label className="field">
         <span>Adın soyadın</span>
         <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label className="field">
-        <span>Ekibin <em>(isteğe bağlı)</em></span>
-        <input maxLength={60} placeholder="Örn. Pixel Pirates" value={team} onChange={(e) => setTeam(e.target.value)} />
-      </label>
-      <CutButton variant="light" disabled={busy || cleanName(name).length < 2}>
+      <TeamField settings={settings} value={team} onChange={setTeam} />
+      <ConsentCheck settings={settings} checked={ok} onChange={setOk} />
+      <CutButton variant="light" disabled={busy || !ok || cleanName(name).length < 2}>
         {busy ? "Açılıyor…" : cta} <i>→</i>
       </CutButton>
     </form>
@@ -98,7 +98,7 @@ function Login({ settings, onAdmin, busy, setBusy, error, setError }) {
         </ol>
         <p className="story-note"><i className="dot-story" /> <b>SARI</b> görevlerde Instagram'da <b>{settings.igTag}</b> etiketleyerek story paylaşma şartı vardır.</p>
 
-        <StartForm onStart={start} busy={busy} />
+        <StartForm onStart={start} busy={busy} settings={settings} />
         {error && <p className="error">{error}</p>}
 
         <div className="alt-login">
@@ -184,7 +184,7 @@ export default function App() {
   useEffect(() => {
     if (!configured) return undefined;
     return onAuthStateChanged(auth, async (u) => {
-      setUser(u); setProfile(null); setNeedName(false); setRole(null); setError(""); setScore(0); setTab("board");
+      setUser(u); setProfile(null); setNeedName(false); setRole(null); setError(""); setNotice(""); setScore(0); setTab("board");
       if (!u) return;
       try {
         // Ortak yonetim hesabinin oyuncu karti yok
@@ -193,6 +193,7 @@ export default function App() {
         setRole(r);
         if (r) setTab("admin");
         if (p) setProfile(p); else setNeedName(true);
+        const tn = takeTeamNotice(); if (tn) setNotice(tn);
       } catch (e) { setError(`Profil oluşturulamadı: ${e.message}`); }
     });
   }, []);
@@ -201,6 +202,7 @@ export default function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [howto, setHowto] = useState(false);
   const tower = useTower(user?.uid);
+  const prizes = usePrizes(user?.uid);
   const openAdmin = () => { if (role) setTab("admin"); else setAdminOpen(true); };
 
   const logout = async () => {
@@ -250,7 +252,7 @@ export default function App() {
           <div className="panel narrow center-panel">
             <h2>Adını yaz</h2>
             <p className="muted">Kartında ve kazananlar listesinde bu ad görünecek.</p>
-            <StartForm busy={busy} cta="Devam et" onStart={async (name, team) => {
+            <StartForm busy={busy} cta="Devam et" settings={settings} onStart={async (name, team) => {
               setBusy(true);
               try { const p = await ensureUser(user, { name, team }); if (p) { setProfile(p); setNeedName(false); } }
               catch (e) { setError(e.message); }
@@ -258,10 +260,10 @@ export default function App() {
             }} />
           </div>
         ) : !profile ? <div className="center pad"><div className="loader">PROFİL HAZIRLANIYOR</div></div>
-          : tab === "tower" ? <Tower uid={user.uid} settings={settings} tower={tower} />
-          : (tab === "admin" || panel) && staff ? <Suspense fallback={<div className="center pad"><div className="loader">PANEL YÜKLENİYOR</div></div>}><Admin settings={settings} role={role} panel={panel} /></Suspense>
+          : tab === "tower" ? <Tower uid={user.uid} settings={settings} tower={tower} prizes={prizes} />
+          : (tab === "admin" || panel) && staff ? <Suspense fallback={<div className="center pad"><div className="loader">PANEL YÜKLENİYOR</div></div>}><Admin settings={settings} role={role} panel={panel} prizes={prizes} /></Suspense>
           : <Board user={user} profile={profile} setProfile={setProfile} settings={settings} onScore={setScore} onLinked={() => setLinkTick((x) => x + 1)}
-              tower={tower} onTower={() => setTab("tower")} />}
+              tower={tower} onTower={() => setTab("tower")} prizes={prizes} />}
         <TowerToasts events={tower.events} />
         {howto && <Intro settings={settings} play={false} onClose={() => setHowto(false)} />}
         <footer className="site-foot">

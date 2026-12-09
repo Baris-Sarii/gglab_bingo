@@ -162,3 +162,17 @@ export function rankTower(entries) {
     || (b.approved || 0) - (a.approved || 0)
     || String(a.name || "").localeCompare(String(b.name || ""), "tr"));
 }
+
+// Onay kuyrugu onceligi: bu gonderi onaylaninca oyuncu bingo yapiyor mu?
+// 2 = oyuncunun ILK bingosu, 1 = yeni bir bingo daha, 0 = bingo tamamlamaz.
+// squares: sirali gorev listesi, userClaims: { gorevId: claim }
+export function reviewPriority(sqId, squares, userClaims, opts = {}) {
+  const idx = squares.findIndex((s) => s.id === sqId);
+  if (idx < 0) return 0;
+  const ok = (i) => userClaims?.[squares[i]?.id]?.status === "approved";
+  const lines = bingoLines(squares.length, opts);
+  const completes = lines.some((l) => l.includes(idx) && l.every((i) => i === idx || ok(i)));
+  if (!completes) return 0;
+  const hasBingo = lines.some((l) => l.every(ok));
+  return hasBingo ? 1 : 2;
+}

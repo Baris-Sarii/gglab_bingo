@@ -66,6 +66,12 @@ yayındaki sitede doğru adres çıkar.
 
 Emülatörde 70 kişilik yük denemesi: `node scripts/simulate-70.mjs` (silmek için `--sil`).
 
+## Ödül, ekipler ve KVKK
+
+- **Ödül:** oyuncu ilk bingosunu yapınca kartının en üstünde "🏆 BİNGO! Ödülünü almak için organizasyon masasına gel" kartı ve **4 haneli kod** çıkar (I, O, 0, 1 gibi karışan karakterler yok). Görevli Kazananlar sekmesindeki ödül masasında kodu yazıp ödülü verir; kayıt `prizes/{uid}` belgesine düşer. Kurallar ödülü yalnızca görevlinin, yalnızca en az bir bingosu olan oyuncuya vermesine izin verir. Ödül sayısı ayarlıysa ilk N bingo dışındakiler "Bingo yaptın, ödüller ilk N kişiye" görür.
+- **Ekipler:** yönetim ekip listesi girerse giriş ekranında ve tanıtımda ekip **listeden seçilir** (yazım farkıyla bölünme olmaz). Ekip doluysa (varsayılan 5) oyuncu ekipsiz başlar ve uyarı görür; kartındaki avatarına dokunarak boş bir ekip seçebilir (listede doluluk "4/5" diye görünür). Aynı saniyede iki kişi son yere yazılırsa sınır 1 kişi aşılabilir; ekip sayısı kulede görünür.
+- **KVKK:** kart açılmadan önce **aydınlatma metni** onayı istenir (onay zamanı profilde `consentAt` olarak saklanır). Metin `src/components/ui.jsx` içindeki `PrivacyText`; kurumunuzun hukuki metniyle değiştirin. Metin, dosyaların etkinlikten sonra **30 gün içinde silineceğini** söylüyor: Ayarlar sekmesindeki temizlik düğmesini unutmayın.
+
 ## Roller
 
 | Rol | Nasıl girer | Ne yapabilir |
@@ -102,11 +108,11 @@ başka bir şifreli hesap ya da aynı e-postayla Google'dan gelen biri paneli a�
 
 | Sekme | Ne yapar |
 |---|---|
-| **İnceleme** | Bekleyen fotoğraf kuyruğu (en eskiden yeniye). Tıkla, fotoğrafı büyük gör, **Onayla / Reddet** (sebep notu ile). İşlemden sonra sıradaki bekleyen otomatik açılır. Onaylı / reddedilen / tümü filtreleri. |
+| **İnceleme** | Bekleyen gönderi kuyruğu. **Akıllı sıra:** onaylanınca oyuncunun **ilk bingosunu** tamamlayacak gönderiler (🏆) en üstte, sonra yeni bir bingo tamamlayacaklar (⚡), sonra en eski gönderi. Tıkla, büyük gör, **Onayla / Reddet** (sebep notu ile); klavyeyle **O** onayla, **R** reddet, **→** atla. İşlemden sonra sıradaki otomatik açılır. Onaylı / reddedilen / tümü filtreleri. |
 | **Oyuncular** | Canlı skor tablosu (onaylı bingo zamanı → yüklenen bingo zamanı → onaylı görev sayısı). İsme tıklayınca oyuncunun kartı (görev adlarıyla). Gönderilmiş kutuya tıkla → incele / onayla / reddet. Gönderilmemiş **✋ görevli kontrolü** kutusuna tıkla → oyuncu “Yaptım” demese de **“Yerinde gördüm, onayla”** (SARI ise story'yi gördüm işareti şart; yönetici geri alabilir). Fotoğraf/video isteyen görevlerde oyuncunun yüklemesi beklenir. **CSV indir**. |
-| **Kazananlar** | Projeksiyon için büyük liste, tam ekran düğmesi. Yalnızca hattı tamamen onaylı oyuncular. |
+| **Kazananlar** | Projeksiyon için büyük liste, tam ekran düğmesi. Yalnızca hattı tamamen onaylı oyuncular. Altında **🎁 Ödül masası**: oyuncunun ekranındaki 4 haneli kodu yaz (ya da adını ara), **Ödülü ver** → kayıt düşülür, oyuncunun ekranında "Ödülünü aldın ✓" görünür; aynı kişiye ikinci kez verilemez, yanlışlıkla verilen geri alınır. Ödül sayısı sınırlıysa sıra dışı kalanlar işaretlenir. |
 | **Görevler** | "Akdeniz GGJ kartını yükle" ile görseldeki 25 görev tek tıkla gelir. Görev ekle / düzenle / sil, SARI işareti, kanıt türü. |
-| **Ayarlar & QR** | **Yönetim şifresini değiştir**. Masalara asılacak **giriş QR kodu** (yazdır / PNG indir). Oyun açık/kapalı, başlangıç-bitiş saati, etkinlik adı, story etiketi, sütunların da bingo sayılması (varsayılan kapalı: kural "soldan sağa düz veya çapraz"). |
+| **Ayarlar & QR** | **Ödül sayısı** (0 = her bingo yapana; doluysa kalan ödül kulede ve oyuncu kartında görünür). **Ekip listesi** (her satıra bir ekip; girilirse oyuncu ekibini listeden seçer, ekip başına üst sınır varsayılan 5, dolu ekip seçilemez). **🧹 Etkinlik sonrası temizlik**: tüm fotoğraf ve videoları siler, görev durumları ve sonuçlar kalır. **Yönetim şifresini değiştir**. Masalara asılacak **giriş QR kodu** (yazdır / PNG indir). Oyun açık/kapalı, başlangıç-bitiş saati, etkinlik adı, story etiketi, sütunların da bingo sayılması (varsayılan kapalı: kural "soldan sağa düz veya çapraz"). |
 
 ## Fotoğraf ve videolar nerede tutuluyor?
 
@@ -171,6 +177,20 @@ Kullanıcı adını değiştirirseniz `.env` → `VITE_ADMIN_USERNAME`'i güncel
 `npm run deploy` çalıştırın (arayüz ve güvenlik kuralları aynı değerden üretilir). Şifreyi unutursanız konsolda
 hesabı silip aynı e-postayla yeniden ekleyin.
 
+### Etkinlikten önce kontrol listesi
+
+- [ ] Blaze planı + **bütçe uyarısı** (Google Cloud → Billing → Budgets, örn. 5 $)
+- [ ] `npm run test:unit` ve `npm run test:rules` geçiyor, `npm run deploy` hatasız
+- [ ] Yönetim hesabı açıldı, şifre yalnızca ekipte; panelden girilebiliyor
+- [ ] Görevler yüklendi; **Ayarlar**: etkinlik adı, başlangıç/bitiş saati, **ödül sayısı**, **ekip listesi**, ekip sınırı
+- [ ] KVKK metni (`PrivacyText`) kurumun metniyle karşılaştırıldı
+- [ ] QR yazdırıldı ve gerçek alan adını açıyor
+- [ ] En az 3 gerçek telefonla deneme: iPhone Safari, Android Chrome, **Instagram içinden** açılan link
+      (giriş, tanıtım, fotoğraf yükleme, 30 sn video, onay, kulede kat çıkma, ödül kodu)
+- [ ] Görevliler kuyruğu ve O / R / → kısayollarını biliyor; ödül masası kodla çalışıyor
+- [ ] Sahnedeki ekran için Kule sekmesi → **Tam ekran**
+- [ ] Etkinlikten sonra: CSV al, 30 gün içinde **🧹 temizlik** düğmesi
+
 ## Yerelde çalıştırma (emülatör)
 
 ```bash
@@ -186,8 +206,8 @@ Konsoldan: `__test.signIn("admin@example.com", "Admin")`, yönlendirmeli akış�
 ## Testler
 
 ```bash
-npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, varsayılan kart (16 test)
-npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (125 test)
+npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (19 test)
+npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (153 test)
 ```
 `npm run test:rules` kendi emülatörünü ayrı portlarda açar (`firebase.test.json`: 8180 / 9299); geliştirme emülatörü
 (`npm run emulators`) açıkken de çalışır ve onun verisine dokunmaz.
@@ -195,7 +215,8 @@ npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi em�
 Kurallar şunları engeller: yönetim kullanıcı adı dışındaki şifreli hesapların ya da aynı e-postayla Google'dan gelenin paneli açması, fotoğraf isteyen görevin fotoğrafsız gönderilmesi, başkasının klasörüne video,
 gönderilmiş videonun değiştirilmesi, oyuncunun kendini onaylaması, başkası adına yükleme,
 fotoğrafı sonradan değiştirme, onaylanmış görevi geri alma, SARI görevde story onayı olmadan yükleme,
-oyun kapalıyken / süre dolunca yükleme, oyuncunun başkalarının fotoğraflarını görmesi, ayarları/görevleri değiştirmesi.
+oyun kapalıyken / süre dolunca yükleme, oyuncunun başkalarının fotoğraflarını görmesi, ayarları/görevleri değiştirmesi,
+oyuncunun kendine kat ya da ödül yazması, bingosu olmayana ödül verilmesi, sahte KVKK onay zamanı.
 
 ## Proje yapısı
 
