@@ -1,0 +1,149 @@
+import { useEffect, useState } from "react";
+import { WinCondition, Modal, CutButton } from "./ui";
+import { Avatar, AvatarPicker, randomAvatar } from "./Avatar";
+
+export const INTRO_SEEN = "ggj-intro-seen";
+export const introSeen = () => { try { return localStorage.getItem(INTRO_SEEN) === "1"; } catch { return true; } };
+export const markIntroSeen = () => { try { localStorage.setItem(INTRO_SEEN, "1"); } catch { /* yok */ } };
+
+// 5x5 mini kart: once duz satir, sonra capraz, (sutunlar kapaliysa) sonra "sayilmaz" sutunu yanip soner
+function RuleDemo({ columns }) {
+  const shows = [
+    { cells: [10, 11, 12, 13, 14], ok: true, label: "Soldan sağa düz ✓" },
+    { cells: [0, 6, 12, 18, 24], ok: true, label: "Çapraz ✓" },
+    { cells: [4, 8, 12, 16, 20], ok: true, label: "Öbür çapraz ✓" },
+    columns ? { cells: [2, 7, 12, 17, 22], ok: true, label: "Dikey ✓" } : { cells: [2, 7, 12, 17, 22], ok: false, label: "Dikey sayılmaz ✕" },
+  ];
+  const [k, setK] = useState(0);
+  useEffect(() => { const t = setInterval(() => setK((x) => (x + 1) % shows.length), 1500); return () => clearInterval(t); }, [shows.length]);
+  const s = shows[k];
+  return (
+    <div className="rule-demo">
+      <div className="rd-grid">
+        {Array.from({ length: 25 }, (_, i) => <i key={i} className={s.cells.includes(i) ? (s.ok ? "on" : "no") : ""} />)}
+      </div>
+      <p className={`rd-label ${s.ok ? "ok" : "bad"}`}>{s.label}</p>
+    </div>
+  );
+}
+
+// Kule: avatar katlari tirmaniyor
+function TowerDemo() {
+  const [f, setF] = useState(0);
+  useEffect(() => { const t = setInterval(() => setF((x) => (x + 1) % 6), 900); return () => clearInterval(t); }, []);
+  const [a] = useState(randomAvatar);
+  return (
+    <div className="tower-demo" aria-hidden="true">
+      {[5, 4, 3, 2, 1, 0].map((n) => (
+        <div key={n} className={`td-floor ${n === 5 ? "top" : ""}`}>
+          <span>{n === 0 ? "Başlangıç" : `${n}. kat`}</span>
+          {f === n && <Avatar a={a} size={30} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Ilk giris tanitimi. play=true: son adimda ad/ekip/avatar alip karti acar. play=false: yalnizca kurallar.
+export default function Intro({ settings, play = true, busy, error, onStart, onClose }) {
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState("");
+  const [team, setTeam] = useState("");
+  const [avatar, setAvatar] = useState(randomAvatar);
+  const steps = [
+    {
+      title: "Hoş geldin!",
+      body: (
+        <>
+          <p className="lead-s"><b>{settings.eventName}</b>: jam boyunca <b>25 eğlenceli görev</b> seni bekliyor. Görevleri yap, kartındaki kutuları doldur, <b>bingo</b> yap!</p>
+          <WinCondition columns={!!settings.columns} />
+          <ul className="intro-list">
+            <li>🎯 Kartta 25 görev var; istediğin sırayla yapabilirsin.</li>
+            <li>✅ Yaptığın görevi organizasyon ekibi kontrol edip onaylar.</li>
+            <li>🏰 Her bingo seni <b>Bingo Kulesi</b>'nde bir kat yukarı taşır.</li>
+          </ul>
+        </>
+      ),
+    },
+    {
+      title: "Bingo nasıl yapılır?",
+      body: (
+        <>
+          <WinCondition columns={!!settings.columns} compact />
+          <RuleDemo columns={!!settings.columns} />
+          <p className="muted small">Her bingo kulede bir kat demek: ne kadar çok hat, o kadar yüksek kat!</p>
+        </>
+      ),
+    },
+    {
+      title: "Görevi yap, “Yaptım” de",
+      body: (
+        <>
+          <ul className="intro-list kinds">
+            <li><b>✋</b><span><b>Görevli kontrolü:</b> dosya yok. “Yaptım” de, görevli yerinde bakıp onaylar.</span></li>
+            <li><b>📷</b><span><b>Fotoğraf / ekran görüntüsü:</b> görevin fotoğrafını yükle.</span></li>
+            <li><b>🎬</b><span><b>Video:</b> en fazla 30 saniyelik videoyu yükle.</span></li>
+            <li><b className="ys">IG</b><span><b>SARI</b> görevlerde ayrıca Instagram'da <b>{settings.igTag}</b> etiketli story paylaş.</span></li>
+          </ul>
+          <p className="muted small">Görev reddedilirse sebebini görürsün ve yeniden gönderebilirsin.</p>
+        </>
+      ),
+    },
+    {
+      title: "Bingo Kulesi",
+      body: (
+        <div className="intro-tower">
+          <TowerDemo />
+          <div>
+            <p className="lead-s">Her onaylı bingo avatarını <b>bir kat yukarı</b> çıkarır.</p>
+            <ul className="intro-list">
+              <li>👀 Kimin hangi katta olduğunu herkes <b>canlı</b> görür.</li>
+              <li>🥇 Aynı kattakiler arasında oraya <b>ilk çıkan</b> önde.</li>
+              <li>🏆 Zirvedekiler ödülü kapar!</li>
+            </ul>
+          </div>
+        </div>
+      ),
+    },
+  ];
+  if (play) {
+    steps.push({
+      title: "Avatarını oluştur",
+      body: (
+        <form id="intro-start" className="intro-start" onSubmit={(e) => { e.preventDefault(); markIntroSeen(); onStart(name, team, avatar); }}>
+          <AvatarPicker value={avatar} onChange={setAvatar} />
+          <div className="two">
+            <label className="field"><span>Adın soyadın</span>
+              <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <label className="field"><span>Ekibin <em>(isteğe bağlı)</em></span>
+              <input maxLength={60} placeholder="Örn. Pixel Pirates" value={team} onChange={(e) => setTeam(e.target.value)} /></label>
+          </div>
+          {error && <p className="error">{error}</p>}
+        </form>
+      ),
+    });
+  }
+  const last = step === steps.length - 1;
+  const close = () => { markIntroSeen(); onClose(); };
+  const cur = steps[step];
+
+  return (
+    <Modal onClose={busy ? () => {} : close}>
+      <div className="intro">
+        <p className="eyebrow">Nasıl oynanır · {step + 1}/{steps.length}</p>
+        <h2 className="task-title">{cur.title}</h2>
+        <div className="intro-body" key={step}>{cur.body}</div>
+        <div className="intro-nav">
+          <div className="dots">{steps.map((_, i) => <button key={i} className={i === step ? "on" : ""} onClick={() => setStep(i)} aria-label={`Adım ${i + 1}`} />)}</div>
+          <div className="row">
+            {step > 0 && <CutButton variant="ghost" type="button" onClick={() => setStep(step - 1)} disabled={busy}>Geri</CutButton>}
+            {!last && <CutButton variant="light" type="button" onClick={() => setStep(step + 1)}>İleri <i>→</i></CutButton>}
+            {last && play && <CutButton variant="light" form="intro-start" disabled={busy || name.trim().length < 2}>{busy ? "Açılıyor…" : "Kartımı aç"} <i>→</i></CutButton>}
+            {last && !play && <CutButton variant="light" type="button" onClick={close}>Anladım</CutButton>}
+          </div>
+        </div>
+        {!last && play && <button className="link small skip" onClick={() => setStep(steps.length - 1)}>Atla, avatarımı yapayım →</button>}
+      </div>
+    </Modal>
+  );
+}

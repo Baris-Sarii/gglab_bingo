@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+.env.local
+.firebaserc
+firestore.rules
+*.log
+.firebase
+storage.rules
+*.local
+.claude/settings.local.json

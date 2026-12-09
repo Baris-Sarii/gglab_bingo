@@ -1,0 +1,39 @@
+rules_version = '2';
+// Akdeniz GGJ Bingo — video kanitlari (Firebase Storage).
+// Sablon: `npm run rules:build` yonetici e-postalarini yerlestirip storage.rules uretir.
+// Firestore'a capraz erisim (firestore.exists) kullanir; ilk deploy'da Firebase izin ister, onaylayin.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.get('email', '').lower(); }
+    function verified() { return request.auth.token.get('email_verified', false) == true; }
+    function isPanelLogin() {
+      return signedIn() && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'password' && myEmail() == '__PANEL_EMAIL__';
+    }
+    function isStaff() {
+      return isPanelLogin() || signedIn() && verified() && myEmail() != ''
+        && (myEmail() in __ADMIN_EMAILS__
+          || firestore.exists(/databases/(default)/documents/staff/$(myEmail())));
+    }
+    function claimExists(uid, sq) {
+      return firestore.exists(/databases/(default)/documents/users/$(uid)/claims/$(sq));
+    }
+
+    // users/{uid}/videos/{gorev}: oyuncunun o goreve yukledigi tek video
+    match /users/{uid}/videos/{sq} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      // Gorev kaydi olusmadan once yuklenir; kayit olustuktan sonra (onay surecinde) degistirilemez
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.size <= 50 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*')
+        && firestore.exists(/databases/(default)/documents/squares/$(sq))
+        && !claimExists(uid, sq);
+      // Oyuncu gorevi geri aldiktan sonra (kayit silinince) videosunu siler
+      allow delete: if signedIn() && ((request.auth.uid == uid && !claimExists(uid, sq)) || isStaff());
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

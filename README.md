@@ -1,0 +1,215 @@
+# Akdeniz GGJ Bingo
+
+GG Lab · Akdeniz Global Game Jam için **fotoğraf kanıtlı görev bingosu**. Katılımcılar QR kodu okutur,
+**adını ve ekibini yazar** (şifre, hesap yok) ve kartı açılır. Bir görevi yaptıklarında **"Yaptım"** derler;
+görev fotoğraf ya da video istiyorsa onu da **ilgili kutuya yüklerler**. Organizasyon ekibinden **görevli** rolündeki kişiler fotoğrafa bakıp gerçekten yapılıp
+yapılmadığını kontrol eder, onaylar ya da reddeder; kimin onayladığı kayda yazılır. Soldan sağa 5'li bir hattı **düz veya çapraz** tamamlayan
+ve hattındaki tüm fotoğrafları onaylanan oyuncu kazananlar listesine girer.
+
+Sistem mantığı [huseyinceykel/icebreaker-bingo](https://github.com/huseyinceykel/icebreaker-bingo)
+(MIT) projesinden uyarlandı: Google girişi, Firestore güvenlik kurallarıyla sunucu tarafında doğrulama,
+canlı yönetici paneli, kazananlar ekranı, CSV. Kod girme yerine **fotoğraf + yönetici onayı** akışı kuruldu.
+Görsel dil [gglabakdeniz.com](https://gglabakdeniz.com) ile aynı: lacivert zemin, logo turuncusu, Oswald /
+Space Grotesk / Inter, kesik köşeli HUD butonları, blueprint ızgarası, "SKOR 0000" sayacı.
+
+## Nasıl oynanır?
+
+1. Oyuncu QR'ı okutur, adını (ve isteğe bağlı ekibini) yazar, **Kartımı aç** der. Kart o telefonda saklanır
+   (Firebase anonim oturum). Telefon değiştirme ihtimaline karşı kartta **Google'a bağla** düğmesi vardır;
+   bağlayan oyuncu başka cihazda giriş ekranındaki **"Google ile kartıma dön"** ile aynı kartına döner
+   (kart kimliği değişmez, yüklenen görevler kaybolmaz). Bir Google hesabı yalnızca bir karta bağlanabilir.
+2. Karttan bir göreve dokunur, görevin tam metnini görür.
+3. Görevi yapar ve **"Yaptım! Onaya gönder"** der. Ne yükleneceğini görevin türü belirler:
+   - ✋ **Görevli kontrolü** (5 görev: commit yorumu, senkron esneme, gizli kedi/ördek, çöp basketi, bakışma yarışı):
+     dosya yok, görevli yerinde bakıp onaylar.
+   - 📷 **Fotoğraf** / 📱 **Ekran görüntüsü** (14 görev): fotoğraf yüklemeden gönderilemez.
+   - 🎬 **Video** (6 görev): videonun kendisi yüklenir (en fazla 50 MB / 30 sn). Video yükleme kapalıysa bağlantı eklenir
+     ya da görevli yerinde ister.
+   - **SARI** görevlerde (11 adet) ayrıca Instagram kullanıcı adı ve `@akdenizgamejam` etiketli story onayı istenir.
+   Görevlerin türü yönetici panelinde **Görevler → Düzenle → Kanıt türü**'nden değiştirilebilir.
+4. Kutu ⏳ **onay bekliyor** olur, skor +50. Görevli onaylayınca ✓ (+100), reddederse ✕ ve sebebi görünür.
+   Oyuncu hiçbir durumda kendi görevini onaylayamaz (güvenlik kuralı).
+   Reddedilen ya da bekleyen görev geri alınıp yeniden yüklenebilir. Onaylanan görev kilitlenir.
+5. Bir hat dolunca "BINGO! Onay bekleniyor" yazar. Hattın tamamı onaylanınca **kazanan** olur.
+
+## Siteye giriş: QR ve kısa link
+
+Giriş sayfasının sağında **katılım QR'ı** ve altında sitenin **kısa adresi** (ör. `bingo.gglabakdeniz.com`) durur:
+
+- 📱 Telefonla gelen kamerayla okutur.
+- 💻 Bilgisayardan girecek olan adresi tarayıcıya yazar; adrese tıklamak linki kopyalar.
+- **⛶ Büyük ekranda göster**: QR ve adres tam ekran olur; projeksiyona/TV'ye yansıtmak için.
+- Telefonda QR kutusu yer kaplamasın diye gizlenir; yerine **📲 Arkadaşına QR'ı göster** düğmesi çıkar
+  (oyuncu telefonundaki QR'ı yanındakine okutur).
+- Masalara asılacak baskı için: **Yönetim → Ayarlar & QR → Yazdır / PNG indir**.
+
+QR her zaman sitenin açıldığı adresi gösterir. Yerel denemede bu `localhost:5173` olur ve telefondan açılmaz;
+yayındaki sitede doğru adres çıkar.
+
+## Tanıtım, avatar ve Bingo Kulesi
+
+- **İlk giriş:** QR'ı okutan ya da linki açan herkese 5 adımlık bir tanıtım açılır: hoş geldin, bingo kuralı (soldan sağa düz satır ve iki çapraz; dikey sütunlar sayılmaz, animasyonla gösterilir), görev türleri, kule, son adımda **avatar oluşturma** (karakter, renk, aksesuar) ve ad/ekip. Tanıtım tekrar açılabilir: giriş sayfasındaki "Nasıl oynanır?" ya da uygulamadaki **?** düğmesi.
+- **Bingo Kulesi (🏰 Kule sekmesi):** herkes açabilir. Onaylanan her bingo hattı avatarı bir kat yukarı taşır. Kule **Başlangıç + 5 kat**; 5. kat zirve (5. bingodan sonraki hatlar kat eklemez). Katlar ve sıralama **canlı** güncellenir, biri kat çıkınca herkesin ekranında kısa bir bildirim belirir. "Tam ekran" ile büyük ekrana yansıtılabilir.
+- **Sıralama:** önce hat (kat) sayısı; eşitlikte o kata **ilk ulaşan** önde (hattın son görevinin gönderilme saati). Yanında ekip sıralaması (ekip üyelerinin toplam hattı) vardır.
+- Kule bilgisi herkese açık `board/{uid}` belgesinde durur (ad, ekip, avatar, hat sayısı). Oyuncu yalnızca adını/ekibini/avatarını yazabilir; ilerlemeyi yalnızca görevliler (onay sırasında otomatik) yazar, yani kimse kendini yukarı taşıyamaz.
+
+## Kapasite (70 katılımcı)
+
+| Kaynak | Sınır | 70 kişi için tahmin |
+|---|---|---|
+| Fotoğraf | 1080 px, ≤ 400 KB (kural: 420 KB) | 70 × ~14 foto ≈ 400 MB |
+| Video | ≤ 50 MB ve ≤ 30 sn | 70 × 6 en kötü ≈ 21 GB; gerçekte çok daha az |
+| Metin | not 280 karakter, ad 80, ekip 60, görevli notu 200 (kurallarla zorunlu) | birkaç MB |
+| Firestore okuma | Spark: 50k/gün | canlı kule + panel ile günde ~100–200k |
+
+Öneri: **Blaze** planına geçip düşük bir **bütçe uyarısı** koyun (ör. 5 $). Bu boyutta fatura genelde 0–2 $ arasıdır; Spark'ta okuma kotası etkinlik gününde dolabilir. Firestore çevrimdışı önbellek açıktır; yeniden açılan sayfalar her şeyi baştan okumaz.
+
+Emülatörde 70 kişilik yük denemesi: `node scripts/simulate-70.mjs` (silmek için `--sil`).
+
+## Roller
+
+| Rol | Nasıl girer | Ne yapabilir |
+|---|---|---|
+| **Oyuncu** | QR → ad + ekip (giriş yok) | Kendi kartını görür, görev gönderir, onaylanmamış görevini geri alır |
+| **Organizasyon ekibi** | **🔒 Yönetim** → ortak kullanıcı adı + şifre | Tüm fotoğraf/videoları görür, **onaylar / reddeder**, oyuncular, kazananlar, görevler, ayarlar, QR |
+
+### Yönetim girişi (kullanıcı adı + şifre)
+
+Her ekranın üstünde **🔒 Yönetim** düğmesi vardır. Organizasyon ekibinin hepsi **aynı kullanıcı adı ve şifreyle** girer.
+
+- Kullanıcı adı `.env` → `VITE_ADMIN_USERNAME` (varsayılan `gglabakdeniz`). Büyük/küçük harf ve boşluk önemsizdir:
+  "ggLab Akdeniz" de "gglabakdeniz" de olur.
+- **Şifre hiçbir dosyada ve sitenin kodunda yoktur.** Firebase Authentication'da (şifrelenmiş olarak) saklanır;
+  hesap Firebase konsolundan açılır (Kurulum 4). Kodda yalnızca kullanıcı adı bulunur.
+- Firebase'de bu hesap `<kullaniciadi>@panel.gglabakdeniz.com` e-postasıyla görünür (gerçek bir posta kutusu değil).
+- Girişte isteğe bağlı **"Adın"** yazılır: herkes aynı hesabı kullandığı için onaylarda "onaylayan" olarak bu ad görünür
+  (o cihazda hatırlanır).
+- Şifre **Yönetim → Ayarlar & QR → Yönetim şifresini değiştir**'den değiştirilir (mevcut şifre istenir).
+  Değişince diğer cihazlar en geç 1 saat içinde yeniden giriş ister; yeni şifreyi ekibe iletin.
+- Hatalı şifrede "Kullanıcı adı veya şifre hatalı" çıkar; çok sayıda hatalı denemede Firebase girişi bir süre kilitler.
+- Oyuncu kartı açıkken 🔒 Yönetim'e basılırsa uyarı çıkar (kart Google'a bağlı değilse o cihazda kaybolur).
+- Çıkış her zaman sitenin kendi onay penceresiyle sorulur (Instagram/WhatsApp içi tarayıcılar `confirm()` penceresini
+  engellediği için çıkış daha önce çalışmıyordu).
+
+Güvenlik kuralları bu hesabı yalnızca **şifreyle giriş yapılmışsa** ve **tam bu kullanıcı adıysa** yönetici sayar;
+başka bir şifreli hesap ya da aynı e-postayla Google'dan gelen biri paneli açamaz. Her onay/ret kaydında
+`reviewedBy`, `reviewerName` (girişte yazılan ad) ve `reviewedAt` bulunur.
+
+İsteğe bağlı: `.env` → `VITE_ADMIN_EMAILS`'e yazılan Google e-postaları da (ör. şifre unutulursa yedek olarak)
+"Google ile kartıma dön" ile girip paneli açabilir.
+
+## Yönetici paneli
+
+| Sekme | Ne yapar |
+|---|---|
+| **İnceleme** | Bekleyen fotoğraf kuyruğu (en eskiden yeniye). Tıkla, fotoğrafı büyük gör, **Onayla / Reddet** (sebep notu ile). İşlemden sonra sıradaki bekleyen otomatik açılır. Onaylı / reddedilen / tümü filtreleri. |
+| **Oyuncular** | Canlı skor tablosu (onaylı bingo zamanı → yüklenen bingo zamanı → onaylı görev sayısı). İsme tıklayınca oyuncunun kartı (görev adlarıyla). Gönderilmiş kutuya tıkla → incele / onayla / reddet. Gönderilmemiş **✋ görevli kontrolü** kutusuna tıkla → oyuncu “Yaptım” demese de **“Yerinde gördüm, onayla”** (SARI ise story'yi gördüm işareti şart; yönetici geri alabilir). Fotoğraf/video isteyen görevlerde oyuncunun yüklemesi beklenir. **CSV indir**. |
+| **Kazananlar** | Projeksiyon için büyük liste, tam ekran düğmesi. Yalnızca hattı tamamen onaylı oyuncular. |
+| **Görevler** | "Akdeniz GGJ kartını yükle" ile görseldeki 25 görev tek tıkla gelir. Görev ekle / düzenle / sil, SARI işareti, kanıt türü. |
+| **Ayarlar & QR** | **Yönetim şifresini değiştir**. Masalara asılacak **giriş QR kodu** (yazdır / PNG indir). Oyun açık/kapalı, başlangıç-bitiş saati, etkinlik adı, story etiketi, sütunların da bingo sayılması (varsayılan kapalı: kural "soldan sağa düz veya çapraz"). |
+
+## Fotoğraf ve videolar nerede tutuluyor?
+
+Firebase Storage yeni projelerde Blaze (kartlı) plan istediği için fotoğraflar **tarayıcıda küçültülüp
+Firestore'a** yazılır; proje ücretsiz **Spark** planında çalışır.
+
+- Tam boy: en uzun kenar 1080 px JPEG, < 400 KB → `users/{uid}/proofs/{görev}`
+- Küçük resim: 240 px kare, < 35 KB → `users/{uid}/thumbs/{görev}` (kartta görünür)
+- Görev kaydı (durum, zaman, not, video linki) → `users/{uid}/claims/{görev}`
+
+Üçü tek bir toplu yazmada oluşur; kurallar fotoğrafsız görev kaydını reddeder.
+Kaba hesap: 150 oyuncu × 25 görev × ~250 KB ≈ 0,9 GB (ücretsiz kota 1 GB). Daha kalabalık bir etkinlikte
+`src/image.js` içindeki `FULL_MAX` / `FULL_BYTES` değerlerini düşürün.
+
+**Videolar** Firestore'a sığmadığı için **Firebase Storage**'a yüklenir: `users/{uid}/videos/{görev}`
+(en fazla 50 MB ve 30 sn, yalnızca video dosyası). Videodan bir kare kartta küçük resim olarak görünür.
+Storage kuralları (`storage.rules.template`) oyuncunun yalnızca kendi klasörüne, görevi göndermeden önce
+yüklemesine izin verir; gönderildikten sonra video değiştirilemez. Videoyu oyuncunun kendisi ve görevliler izleyebilir.
+
+> **Storage için proje Blaze (kullandıkça öde) planında olmalı.** Google bunu yeni projelerde şart koşuyor; küçük
+> bir etkinlik genelde ücretsiz kota içinde kalır ama kart tanımlamak gerekir. Blaze'e geçmek istemezseniz
+> `.env` içinde `VITE_VIDEO_UPLOAD=false` yapın: video görevlerinde oyuncu bağlantı ekler ya da görevli yerinde kontrol eder.
+> İlk `npm run deploy`'da Firebase, Storage kurallarının Firestore'u okuması için izin ister; onaylayın.
+
+## Kurulum
+
+Gereksinimler: Node.js 20.19+ (22 ile test edildi), bir Google hesabı. Emülatör testleri için Java (JDK 11+).
+
+1. [Firebase konsolunda](https://console.firebase.google.com) proje oluşturun.
+   - **Authentication → Sign-in method**: **Anonymous** (QR ile hızlı giriş), **Email/Password** (🔒 Yönetim girişi)
+     ve **Google** (oyuncunun kartını bağlaması) sağlayıcılarını açın.
+   - **Firestore Database → Create database** (production mode, konum örn. `eur3`).
+   - Video yüklemesi için: projeyi **Blaze** planına alın ve **Storage → Get started** deyin.
+   - **Proje ayarları → Web uygulaması ekle**, yapılandırma değerlerini kopyalayın.
+2. Projeyi hazırlayın:
+   ```bash
+   npm install
+   cp .env.example .env            # değerleri doldurun, VITE_ADMIN_USERNAME=gglabakdeniz
+   cp .firebaserc.example .firebaserc   # proje kimliğini yazın
+   ```
+3. Canlıya alın (kuralları üretir, derler, Hosting + Firestore kurallarını yükler):
+   ```bash
+   npx firebase-tools login
+   npm run deploy
+   ```
+4. **Yönetim hesabını açın** (deploy'dan hemen sonra, başkası bu adla hesap açmadan önce):
+   Firebase konsolu → **Authentication → Users → Add user**
+   - Email: `gglabakdeniz@panel.gglabakdeniz.com` (kullanıcı adınız + `@panel.gglabakdeniz.com`)
+   - Password: ekibin kullanacağı şifre (en az 8 karakter önerilir; tahmin edilmesi zor olsun)
+5. Siteyi açın, **🔒 Yönetim** → kullanıcı adı + şifre → **Görevler → Akdeniz GGJ kartını yükle**,
+   **Ayarlar & QR**'dan QR'ı yazdırın.
+6. Alan adı: Firebase Hosting → **Add custom domain** (örn. `bingo.gglabakdeniz.com`), ve
+   Authentication → Settings → **Authorized domains** listesine ekleyin.
+7. **Google girişi için önemli:** `.env` içindeki `VITE_FIREBASE_AUTH_DOMAIN`'i sitenin açıldığı alan adı yapın
+   (örn. `bingo.gglabakdeniz.com` ya da `<proje>.web.app`), sonra `npm run deploy`. Varsayılan `<proje>.firebaseapp.com`
+   farklı bir alan adı olduğu için Safari ve yeni Chrome sürümleri Google girişinin sonucunu silebilir; özellikle
+   açılır pencere engellendiğinde kullanılan yönlendirmeli girişte "giriş yaptım ama hiçbir şey olmadı" görülür.
+   Özel alan adı kullanıyorsanız Google Cloud Console → APIs & Services → Credentials → (Web client) →
+   **Authorized redirect URIs**'a `https://bingo.gglabakdeniz.com/__/auth/handler` ekleyin.
+
+Kullanıcı adını değiştirirseniz `.env` → `VITE_ADMIN_USERNAME`'i güncelleyin, konsolda yeni e-postayla hesap açın ve
+`npm run deploy` çalıştırın (arayüz ve güvenlik kuralları aynı değerden üretilir). Şifreyi unutursanız konsolda
+hesabı silip aynı e-postayla yeniden ekleyin.
+
+## Yerelde çalıştırma (emülatör)
+
+```bash
+npm run emulators          # 1. terminal: Auth + Firestore + Storage emülatörü
+npm run dev:emulator       # 2. terminal: yönetim hesabını ve 25 görevlik kartı hazırlar, http://localhost:5173
+```
+🔒 Yönetim → kullanıcı adı `gglabakdeniz`. Yerel şifre `.env.emulator.local` → `EMULATOR_PANEL_PASSWORD`
+(git'e girmez; dosya yoksa `.env.emulator`'daki test şifresi kullanılır). `npm run dev:emulator` / `npm run seed:emulator`
+emülatördeki hesabın şifresini bu değere eşitler. Emülatör modunda Auth
+emülatörü Vite üzerinden aynı adresten sunulur; böylece Google girişi/bağlama yayındaki gibi aynı alan adında çalışır.
+Konsoldan: `__test.signIn("admin@example.com", "Admin")`, yönlendirmeli akışı denemek için `__test.forceRedirect(true)`.
+
+## Testler
+
+```bash
+npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, varsayılan kart (16 test)
+npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (125 test)
+```
+`npm run test:rules` kendi emülatörünü ayrı portlarda açar (`firebase.test.json`: 8180 / 9299); geliştirme emülatörü
+(`npm run emulators`) açıkken de çalışır ve onun verisine dokunmaz.
+
+Kurallar şunları engeller: yönetim kullanıcı adı dışındaki şifreli hesapların ya da aynı e-postayla Google'dan gelenin paneli açması, fotoğraf isteyen görevin fotoğrafsız gönderilmesi, başkasının klasörüne video,
+gönderilmiş videonun değiştirilmesi, oyuncunun kendini onaylaması, başkası adına yükleme,
+fotoğrafı sonradan değiştirme, onaylanmış görevi geri alma, SARI görevde story onayı olmadan yükleme,
+oyun kapalıyken / süre dolunca yükleme, oyuncunun başkalarının fotoğraflarını görmesi, ayarları/görevleri değiştirmesi.
+
+## Proje yapısı
+
+```
+src/
+  App.jsx               giriş ekranı, HUD başlık, sekmeler
+  components/Board.jsx  oyuncu kartı, durum paneli
+  components/TaskModal.jsx  fotoğraf yükleme / görev detayı / geri alma
+  components/Admin.jsx  inceleme, oyuncular, kazananlar, görevler, ayarlar
+  components/ui.jsx     kesik köşeli buton, modal, fotoğraf yükleyiciler
+  logic.js              saf oyun mantığı (Node'da test edilir)
+  game.js               Firestore işlemleri
+  image.js              tarayıcıda fotoğraf sıkıştırma
+  tasks.js              Akdeniz GGJ kartının 25 görevi
+firestore.rules.template  güvenlik kuralları (yönetici e-postaları yer tutucu)
+public/img, public/fonts  GG Lab logosu, Game Jam logosu, site fontları
+```

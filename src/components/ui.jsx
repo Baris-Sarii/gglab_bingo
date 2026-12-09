@@ -1,0 +1,211 @@
+import { useEffect, useState } from "react";
+import { loadThumb, loadProof, videoUrlOf } from "../game";
+import { bytesToUrl } from "../image";
+
+export function Logo({ big }) {
+  return (
+    <div className={`brand ${big ? "big" : ""}`}>
+      <img src="/img/logo-yazisiz.png" alt="GG Lab" width={big ? 72 : 40} height={big ? 72 : 40} />
+      <img className="ggj" src="/img/gamejam-logo.svg" alt="Akdeniz Game Jam" height={big ? 56 : 32} />
+    </div>
+  );
+}
+
+// Sitedeki kesik koseli HUD butonu
+export function CutButton({ variant = "light", className = "", children, ...rest }) {
+  return (
+    <button className={`cut-btn cut-btn-${variant} ${className}`} {...rest}>
+      <span>{children}</span>
+    </button>
+  );
+}
+
+export function Modal({ onClose, children, wide }) {
+  useEffect(() => {
+    const k = (e) => e.key === "Escape" && onClose();
+    addEventListener("keydown", k);
+    document.body.classList.add("noscroll");
+    return () => { removeEventListener("keydown", k); document.body.classList.remove("noscroll"); };
+  }, [onClose]);
+  return (
+    <div className="modal" onClick={onClose} role="dialog" aria-modal="true">
+      <div className={`sheet ${wide ? "wide" : ""}`} onClick={(e) => e.stopPropagation()}>
+        <button className="x" onClick={onClose} aria-label="Kapat">×</button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export const STATUS = {
+  pending: { label: "Onay bekliyor", short: "Bekliyor", icon: "⏳" },
+  approved: { label: "Onaylandı", short: "Onaylı", icon: "✓" },
+  rejected: { label: "Reddedildi", short: "Red", icon: "✕" },
+};
+
+export function StatusTag({ status }) {
+  const s = STATUS[status] || STATUS.pending;
+  return <span className={`tag st-${status}`}>{s.icon} {s.label}</span>;
+}
+
+// Bellek ici onbellek: ayni kucuk resim tekrar tekrar indirilmesin
+const cache = new Map();
+function useImage(kind, uid, sq, stamp) {
+  const key = `${kind}/${uid}/${sq}/${stamp ?? ""}`;
+  const [url, setUrl] = useState(() => cache.get(key) || null);
+  useEffect(() => {
+    if (!uid || !sq) return undefined;
+    if (cache.has(key)) { setUrl(cache.get(key)); return undefined; }
+    let alive = true;
+    setUrl(null);
+    (kind === "thumb" ? loadThumb : loadProof)(uid, sq).then((d) => {
+      if (!d) return;
+      const u = bytesToUrl(d.img, d.type);
+      cache.set(key, u);
+      if (alive) setUrl(u);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url;
+}
+
+export function Thumb({ uid, sq, stamp, className = "", alt = "" }) {
+  const url = useImage("thumb", uid, sq, stamp);
+  return url ? <img className={className} src={url} alt={alt} /> : <span className={`${className} ph`} />;
+}
+
+export function Proof({ uid, sq, stamp }) {
+  const url = useImage("proof", uid, sq, stamp);
+  if (!url) return <div className="proof ph"><span className="loader">FOTOĞRAF YÜKLENİYOR</span></div>;
+  return <a href={url} target="_blank" rel="noreferrer" className="proof"><img src={url} alt="Kanıt fotoğrafı" /></a>;
+}
+
+export const msOf = (c) => c?.createdAt?.toMillis?.() ?? null;
+export const fmtTime = (ms) => (ms ? new Date(ms).toLocaleString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+
+function VideoProof({ path }) {
+  const [url, setUrl] = useState(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    videoUrlOf(path).then((u) => alive && setUrl(u)).catch(() => alive && setErr(true));
+    return () => { alive = false; };
+  }, [path]);
+  if (err) return <div className="proof ph"><span className="muted">Video açılamadı.</span></div>;
+  if (!url) return <div className="proof ph"><span className="loader">VİDEO YÜKLENİYOR</span></div>;
+  return <div className="proof"><video src={url} controls playsInline preload="metadata" /></div>;
+}
+
+// Gorevin kaniti: fotograf, video, baglanti ya da (kanit istemeyen gorevde) yerinde kontrol notu
+export function Evidence({ uid, sq, claim }) {
+  const media = claim.media || "photo"; // eski kayitlar fotografli
+  return (
+    <>
+      {media === "photo" && <Proof uid={uid} sq={sq} stamp={msOf(claim)} />}
+      {media === "video" && claim.videoPath && <VideoProof path={claim.videoPath} />}
+      {media === "none" && (
+        <div className="no-proof">👀 Bu görev için dosya yüklenmedi. Görevli, görevin yapıldığını <b>yerinde</b> kontrol edip onaylar.</div>
+      )}
+      {claim.videoUrl && <p><a className="ext" href={claim.videoUrl} target="_blank" rel="noreferrer">▶ Video bağlantısı</a></p>}
+    </>
+  );
+}
+
+// Sitenin kendi onay penceresi. Tarayicinin confirm() penceresi Instagram/WhatsApp ici tarayicilarda ve
+// bazi gomulu tarayicilarda engellenir (otomatik "Iptal" doner); bu yuzden kullanilmaz.
+// Kullanim: if (!(await askConfirm({ text: "Emin misin?" }))) return;
+let pushConfirm = null;
+export function askConfirm({ title = "Emin misin?", text = "", ok = "Evet", cancel = "Vazgeç", danger = false }) {
+  if (!pushConfirm) return Promise.resolve(false);
+  return new Promise((resolve) => pushConfirm({ title, text, ok, cancel, danger, resolve }));
+}
+
+export function ConfirmHost() {
+  const [q, setQ] = useState(null);
+  useEffect(() => { pushConfirm = setQ; return () => { pushConfirm = null; }; }, []);
+  if (!q) return null;
+  const done = (v) => { q.resolve(v); setQ(null); };
+  return (
+    <div className="modal confirm-modal" onClick={() => done(false)} role="alertdialog" aria-modal="true">
+      <div className="sheet confirm" onClick={(e) => e.stopPropagation()}>
+        <h2 className="task-title">{q.title}</h2>
+        {q.text && <p>{q.text}</p>}
+        <div className="row">
+          <CutButton variant="ghost" onClick={() => done(false)}>{q.cancel}</CutButton>
+          <CutButton variant={q.danger ? "danger" : "light"} onClick={() => done(true)} autoFocus>{q.ok}</CutButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// QR gorseli (lacivert-beyaz). url degisince yeniden uretilir.
+export function useQr(url, width = 640) {
+  const [img, setImg] = useState("");
+  useEffect(() => {
+    let alive = true;
+    import("qrcode").then(({ default: QRCode }) => QRCode.toDataURL(url || " ", {
+      width, margin: 2, errorCorrectionLevel: "M", color: { dark: "#10214d", light: "#ffffff" },
+    })).then((d) => alive && setImg(d)).catch(() => alive && setImg(""));
+    return () => { alive = false; };
+  }, [url, width]);
+  return img;
+}
+
+// Sitenin adresi: QR bunu acar, bilgisayardan girenler bunu yazar
+export const joinUrl = () => location.origin;
+export const joinHost = () => location.host.replace(/^www\./, "");
+
+// Giris sayfasi: telefonla okut + bilgisayardan kisa link
+export function JoinCard({ eventName }) {
+  const img = useQr(joinUrl(), 480);
+  const [big, setBig] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!big) return undefined;
+    const k = (e) => e.key === "Escape" && setBig(false);
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [big]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(joinUrl()); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* izin yok */ }
+  };
+  const bigView = big && (
+    <div className="qr-big" onClick={() => setBig(false)} role="dialog" aria-modal="true" aria-label="Katılım QR kodu">
+      <div onClick={(e) => e.stopPropagation()}>
+        <p className="eyebrow">{eventName}</p>
+        <h2>Okut, adını yaz, oyna!</h2>
+        {img && <img src={img} alt="Katılım QR kodu" />}
+        <p className="qr-host">{joinHost()}</p>
+        <CutButton variant="ghost" onClick={() => setBig(false)}>Kapat</CutButton>
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <aside className="join-card panel">
+        <p className="eyebrow">Arkadaşların da katılsın</p>
+        {img ? <img className="qr" src={img} alt="Katılım QR kodu" /> : <div className="qr ph" />}
+        <p className="small"><b>📱 Telefonla:</b> kamerayla okut.</p>
+        <p className="small"><b>💻 Bilgisayardan:</b> tarayıcıya yaz</p>
+        <button className="join-host" onClick={copy} title="Linki kopyala">{joinHost()}<span>{copied ? "kopyalandı ✓" : "kopyala"}</span></button>
+        <button className="link" onClick={() => setBig(true)}>⛶ Büyük ekranda göster</button>
+      </aside>
+      <button className="join-mobile link" onClick={() => setBig(true)}>📲 Arkadaşına QR'ı göster</button>
+      {bigView}
+    </>
+  );
+}
+
+// Kazanma kosulu: tanitimda ve kartta ayni cumle
+export function WinCondition({ columns = false, compact = false }) {
+  return (
+    <div className={`win-cond ${compact ? "compact" : ""}`} role="note">
+      <span className="wc-icon" aria-hidden="true">🏆</span>
+      <p>
+        <b>Soldan sağa 5'li bir hattı düz veya çapraz olarak tamamla, ödülü kazan!</b>
+        <small>{columns ? "Dikey sütunlar da sayılır." : "Dikey sütunlar sayılmaz."} Hattaki 5 görevin hepsi onaylanınca bingo olur.</small>
+      </p>
+    </div>
+  );
+}

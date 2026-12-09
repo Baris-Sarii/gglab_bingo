@@ -1,0 +1,587 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  collection, collectionGroup, onSnapshot, doc, setDoc, deleteDoc, writeBatch, query, orderBy,
+} from "firebase/firestore";
+import { db } from "../firebase";
+import QRCode from "qrcode";
+import { reviewTask, setStaff, removeStaff, changePanelPassword, staffMarkDone, removeClaim } from "../game";
+import { auth, ADMIN_EMAILS } from "../firebase";
+import { scoreboard, winners, toCsv, gridCols, isFilled, findBingos } from "../logic";
+import { DEFAULT_TASKS, KIND_LABEL, kindOf } from "../tasks";
+
+const KIND_ICON_MINI = { none: "✋", photo: "📷", shot: "📱", video: "🎬" };
+const MEDIA_ICON = { none: "✋", photo: "📷", video: "🎬", link: "🔗" };
+const hasThumb = (c) => c.thumb ?? true; // eski kayitlarda hep vardi
+import { DEFAULT_SETTINGS } from "../settings";
+import { Modal, Evidence, Thumb, StatusTag, CutButton, msOf, fmtTime, askConfirm } from "./ui";
+
+// [anahtar, etiket, yalnizca yonetici mi]
+const TABS = [
+  ["review", "İnceleme", false],
+  ["players", "Oyuncular", false],
+  ["winners", "Kazananlar", false],
+  ["tasks", "Görevler", true],
+  ["settings", "Ayarlar & QR", true],
+];
+export const ROLE_NAMES = { admin: "Yönetici", reviewer: "Görevli" };
+
+export default function Admin({ settings, role, panel }) {
+  const isAdmin = role === "owner" || role === "admin";
+  const [tab, setTab] = useState("review");
+  const [staff, setStaffList] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [claims, setClaims] = useState([]); // [{uid, sq, ...data}]
+  const [squares, setSquares] = useState([]);
+  const [err, setErr] = useState("");
+
+  useEffect(() => onSnapshot(collection(db, "users"),
+    (s) => setUsers(s.docs.map((d) => ({ uid: d.id, ...d.data() }))), (e) => setErr(e.message)), []);
+  useEffect(() => onSnapshot(collectionGroup(db, "claims"),
+    (s) => setClaims(s.docs.map((d) => ({ uid: d.ref.parent.parent.id, sq: d.id, ...d.data({ serverTimestamps: "estimate" }) }))),
+    (e) => setErr(e.message)), []);
+  useEffect(() => onSnapshot(collection(db, "staff"),
+    (s) => setStaffList(s.docs.map((d) => ({ email: d.id, ...d.data({ serverTimestamps: "estimate" }) }))), () => {}), []);
+  useEffect(() => onSnapshot(query(collection(db, "squares"), orderBy("order")),
+    (s) => setSquares(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
+
+  const byUser = useMemo(() => {
+    const m = {};
+    for (const c of claims) (m[c.uid] ||= {})[c.sq] = c;
+    return m;
+  }, [claims]);
+  const userMap = useMemo(() => Object.fromEntries(users.map((u) => [u.uid, u])), [users]);
+  const sqMap = useMemo(() => Object.fromEntries(squares.map((s, i) => [s.id, { ...s, index: i }])), [squares]);
+  const opts = { columns: !!settings.columns };
+  // Organizasyon ekibi oyuncu listesinde gorunmesin (kendi karti olsa bile)
+  const staffEmails = useMemo(() => new Set([...ADMIN_EMAILS, ...staff.map((x) => x.email)]), [staff]);
+  const players = useMemo(() => users.filter((u) => !u.email || !staffEmails.has(u.email.toLowerCase())), [users, staffEmails]);
+  const rows = useMemo(() => scoreboard(players, byUser, squares, msOf, opts), [players, byUser, squares, settings.columns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pendingCount = claims.filter((c) => c.status === "pending" && sqMap[c.sq]).length;
+
+  // Inceleme penceresi (her sekmeden acilabilir)
+  const [open, setOpen] = useState(null); // {uid, sq}
+
+  return (
+    <main className="admin">
+      <nav className="subtabs">
+        {TABS.filter(([, , adminOnly]) => isAdmin || !adminOnly).map(([k, label]) => (
+          <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+            {label}{k === "review" && pendingCount > 0 && <b className="count">{pendingCount}</b>}
+          </button>
+        ))}
+      </nav>
+      {err && <p className="error">Veri okunamadı: {err}. Kuralları yüklediniz mi ve hesabınıza rol atandı mı?</p>}
+      {!isAdmin && tab === "review" && <p className="muted small">Görevli olarak oyuncuların yüklediği fotoğrafları kontrol edip onaylıyorsun. Şüphelendiğin görevi oyuncudan yanında tekrar yapmasını isteyebilirsin.</p>}
+
+      {tab === "review" && <ReviewQueue claims={claims} userMap={userMap} sqMap={sqMap} onOpen={setOpen} />}
+      {tab === "players" && <Players rows={rows} squares={squares} byUser={byUser} opts={opts} onOpen={setOpen} />}
+      {tab === "winners" && <Winners rows={rows} settings={settings} />}
+      {tab === "team" && isAdmin && <Team staff={staff} />}
+      {tab === "tasks" && isAdmin && <Tasks squares={squares} />}
+      {tab === "settings" && isAdmin && <Settings settings={settings} />}
+      {tab === "settings" && panel && <PanelPassword />}
+
+      {open && (
+        <ReviewModal
+          key={`${open.uid}/${open.sq}`}
+          claim={byUser[open.uid]?.[open.sq]} user={userMap[open.uid]} square={sqMap[open.sq]}
+          next={() => {
+            const n = claims.filter((c) => c.status === "pending" && sqMap[c.sq] && !(c.uid === open.uid && c.sq === open.sq))
+              .sort((a, b) => (msOf(a) || 0) - (msOf(b) || 0))[0];
+            setOpen(n ? { uid: n.uid, sq: n.sq } : null);
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </main>
+  );
+}
+
+function ReviewQueue({ claims, userMap, sqMap, onOpen }) {
+  const [filter, setFilter] = useState("pending");
+  const [limit, setLimit] = useState(30);
+  const list = claims
+    .filter((c) => sqMap[c.sq] && (filter === "all" || c.status === filter))
+    .sort((a, b) => filter === "pending" ? (msOf(a) || 0) - (msOf(b) || 0) : (msOf(b) || 0) - (msOf(a) || 0));
+  const counts = { pending: 0, approved: 0, rejected: 0 };
+  claims.forEach((c) => { if (sqMap[c.sq] && counts[c.status] != null) counts[c.status]++; });
+
+  return (
+    <section>
+      <div className="filters">
+        {[["pending", `Bekleyen (${counts.pending})`], ["approved", `Onaylı (${counts.approved})`], ["rejected", `Red (${counts.rejected})`], ["all", "Tümü"]].map(([k, l]) => (
+          <button key={k} className={filter === k ? "on" : ""} onClick={() => { setFilter(k); setLimit(30); }}>{l}</button>
+        ))}
+      </div>
+      {list.length === 0 && <p className="empty">{filter === "pending" ? "Bekleyen fotoğraf yok. 🎉" : "Kayıt yok."}</p>}
+      <div className="queue">
+        {list.slice(0, limit).map((c) => {
+          const s = sqMap[c.sq];
+          return (
+            <button key={`${c.uid}/${c.sq}`} className={`qcard st-${c.status}`} onClick={() => onOpen({ uid: c.uid, sq: c.sq })}>
+              {hasThumb(c) ? <Thumb uid={c.uid} sq={c.sq} stamp={msOf(c)} className="qimg" />
+                : <span className="qimg qicon">{MEDIA_ICON[c.media || "photo"]}</span>}
+              <span className="qbody">
+                <b>{userMap[c.uid]?.name || "?"}{userMap[c.uid]?.team && <em className="team"> · {userMap[c.uid].team}</em>}</b>
+                <span>{String(s.index + 1).padStart(2, "0")} · {s.icon} {s.title}</span>
+                <small>{fmtTime(msOf(c))}{s.story && " · IG"}{c.videoUrl && " · ▶"}{c.status !== "pending" && c.reviewerName && ` · ${c.reviewerName}`}</small>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {list.length > limit && <button className="more" onClick={() => setLimit((l) => l + 30)}>Daha fazla göster ({list.length - limit})</button>}
+    </section>
+  );
+}
+
+function ReviewModal({ claim, user, square, next, onClose }) {
+  const [note, setNote] = useState(claim?.reviewNote || "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!square) return null;
+  if (!claim) return <NotSubmitted uid={user?.uid} user={user} square={square} onClose={onClose} />;
+
+  const act = async (status) => {
+    if (status === "rejected" && !note.trim() && !(await askConfirm({ title: "Sebepsiz reddet?", text: "Oyuncu neden reddedildiğini göremeyecek.", ok: "Yine de reddet", danger: true }))) return;
+    setBusy(true); setErr("");
+    try {
+      await reviewTask(claim.uid, claim.sq, status, note.trim());
+      if (status !== "pending") next(); else onClose();
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
+
+  return (
+    <Modal onClose={onClose} wide>
+      <div className="review">
+        <div><Evidence uid={claim.uid} sq={claim.sq} claim={claim} /></div>
+        <div className="review-side">
+          <p className="eyebrow">Görev {String(square.index + 1).padStart(2, "0")} · {KIND_LABEL[kindOf(square)]}
+            {square.story && <span className="tag st-story">SARI</span>}</p>
+          <h2 className="task-title">{square.icon} {square.title}</h2>
+          <p className="task-text">{square.text}</p>
+          <dl className="meta">
+            <dt>Oyuncu</dt><dd>{user?.name || "?"} <small className="muted">{user?.team || user?.email}</small></dd>
+            <dt>{claim.byStaff ? "İşaretlenme" : "Yüklenme"}</dt><dd>{fmtTime(msOf(claim))}{claim.byStaff && <small className="muted block">Oyuncu göndermedi; görevli yerinde görüp onayladı.</small>}</dd>
+            <dt>Durum</dt><dd><StatusTag status={claim.status} />
+              {claim.status !== "pending" && claim.reviewerName && <small className="muted block">{claim.reviewerName} · {fmtTime(claim.reviewedAt?.toMillis?.())}</small>}</dd>
+            {square.story && <><dt>Story</dt><dd>{claim.storyShared ? "Paylaştığını beyan etti" : "—"}
+              {user?.instagram && <> · <a className="ext" href={`https://instagram.com/${user.instagram}`} target="_blank" rel="noreferrer">@{user.instagram}</a></>}</dd></>}
+            {claim.videoUrl && <><dt>Video</dt><dd><a className="ext" href={claim.videoUrl} target="_blank" rel="noreferrer">Bağlantıyı aç ▶</a></dd></>}
+            {claim.note && <><dt>Not</dt><dd>“{claim.note}”</dd></>}
+          </dl>
+          <label className="field">
+            <span>Oyuncuya not / ret sebebi</span>
+            <input maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Örn. fotoğrafta bardak sayısı 10'dan az" />
+          </label>
+          {err && <p className="error">{err}</p>}
+          <div className="row">
+            <CutButton variant="danger" onClick={() => act("rejected")} disabled={busy}>✕ Reddet</CutButton>
+            <CutButton variant="ok" onClick={() => act("approved")} disabled={busy}>✓ Onayla</CutButton>
+          </div>
+          {claim.byStaff
+            ? <button className="link small" onClick={async () => {
+                if (!(await askConfirm({ title: "Yerinde onay kaldırılsın mı?", text: "Görev oyuncunun kartında yeniden boş görünür.", ok: "Kaldır", danger: true }))) return;
+                setBusy(true); try { await removeClaim(claim.uid, claim.sq); onClose(); } catch (e) { setErr(e.message); setBusy(false); }
+              }} disabled={busy}>Yerinde onayı kaldır</button>
+            : claim.status !== "pending" && <button className="link small" onClick={() => act("pending")} disabled={busy}>Beklemeye geri al</button>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Players({ rows, squares, byUser, opts, onOpen }) {
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(null);
+  const shown = rows.filter((r) => !q || `${r.name} ${r.team} ${r.email} ${r.instagram}`.toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")));
+
+  const csv = () => {
+    const data = [["Sıra", "Ad", "Ekip", "E-posta", "Instagram", "Onaylı", "Bekleyen", "Red", "Bingo (yüklenen)", "Bingo (onaylı)"],
+      ...rows.map((r, i) => [i + 1, r.name, r.team || "", r.email || "", r.instagram ? `@${r.instagram}` : "", r.approved, r.pending, r.rejected,
+        r.bingoAt ? new Date(r.bingoAt).toLocaleString("tr-TR") : "", r.verifiedAt ? new Date(r.verifiedAt).toLocaleString("tr-TR") : ""])];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([toCsv(data)], { type: "text/csv;charset=utf-8" }));
+    a.download = `ggj-bingo-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+  };
+
+  return (
+    <section>
+      <div className="filters">
+        <input className="search" placeholder="Ara: ad, ekip, instagram" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button onClick={csv}>CSV indir</button>
+      </div>
+      <p className="muted small">{rows.length} oyuncu · Sıralama: onaylı bingo zamanı, sonra yüklenen bingo zamanı, sonra onaylı görev sayısı.</p>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th>#</th><th>Oyuncu</th><th>✓</th><th>⏳</th><th>✕</th><th>Bingo</th><th>Onaylı bingo</th></tr></thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.uid} className={sel === r.uid ? "sel" : ""}>
+                <td>{rows.indexOf(r) + 1}</td>
+                <td><button className="link" onClick={() => setSel(sel === r.uid ? null : r.uid)}>{r.name}</button>
+                  <small className="muted block">{[r.team, r.instagram && `@${r.instagram}`].filter(Boolean).join(" · ") || (r.email ? "Google'a bağlı" : "Bu cihazda")}</small></td>
+                <td className="ok">{r.approved}</td><td className="wait">{r.pending}</td><td className="bad">{r.rejected}</td>
+                <td>{fmtTime(r.bingoAt)}</td>
+                <td>{r.verifiedAt ? <b className="ok">{fmtTime(r.verifiedAt)}</b> : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sel && <MiniBoard uid={sel} name={rows.find((r) => r.uid === sel)?.name} squares={squares} claims={byUser[sel] || {}} opts={opts} onOpen={onOpen} />}
+    </section>
+  );
+}
+
+function MiniBoard({ uid, name, squares, claims, opts, onOpen }) {
+  const lines = new Set(findBingos(squares, claims, opts).flat());
+  return (
+    <div className="panel mini">
+      <h3>{name} · kart</h3>
+      <p className="muted small">Kutuya tıkla: gönderilmiş görevi incele/onayla. Gönderilmemiş ✋ görevleri (fotoğraf/video istemeyenler)
+        yerinde gördüysen buradan onaylayabilirsin. Fotoğraf/video isteyen görevlerde oyuncunun yüklemesi beklenir.
+        {Object.keys(claims).length === 0 && <b className="block">Bu oyuncu henüz hiçbir görevi göndermedi.</b>}</p>
+      <div className="grid small" style={{ gridTemplateColumns: `repeat(${gridCols(squares.length)}, minmax(0,1fr))` }}>
+        {squares.map((s, i) => {
+          const c = claims[s.id];
+          return (
+            <button key={s.id} className={`cell ${s.story ? "story" : ""} ${c ? `has st-${c.status}` : ""} ${lines.has(i) ? "bingo" : ""}`}
+              onClick={() => onOpen({ uid, sq: s.id })} title={s.text}>
+              {c && isFilled(c) && hasThumb(c) && <Thumb className="cell-img" uid={uid} sq={s.id} stamp={msOf(c)} />}
+              <i className="num">{String(i + 1).padStart(2, "0")}</i>
+              <i className="kind" aria-hidden="true">{KIND_ICON_MINI[kindOf(s)]}</i>
+              <span className="ico">{s.icon}</span>
+              <span className="mttl">{s.title}</span>
+              {c && <span className={`badge st-${c.status}`}>{c.status === "approved" ? "✓" : c.status === "rejected" ? "✕" : "⏳"}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Winners({ rows, settings }) {
+  const [n, setN] = useState(settings.winnersCount || 10);
+  const list = winners(rows, n);
+  const medal = ["🥇", "🥈", "🥉"];
+  return (
+    <section className="winners">
+      <div className="filters">
+        <label>Gösterilecek kişi: <input type="number" min={1} max={100} value={n} onChange={(e) => setN(Math.max(1, Math.min(100, +e.target.value || 1)))} /></label>
+        <button onClick={() => document.querySelector(".winners-board")?.requestFullscreen?.()}>Tam ekran</button>
+      </div>
+      <div className="winners-board">
+        <p className="eyebrow">GG Lab · {settings.eventName}</p>
+        <h2>KAZANANLAR<span className="accent">.</span></h2>
+        {list.length === 0 ? <p className="empty">Henüz onaylı bingo yok. Fotoğrafları onayladıkça burada görünecek.</p> : (
+          <ol>
+            {list.map((r, i) => (
+              <li key={r.uid} className={i < 3 ? `top top${i + 1}` : ""}>
+                <span className="rank">{medal[i] || String(i + 1).padStart(2, "0")}</span>
+                <span className="wname">{r.name}{(r.team || r.instagram) && <small>{[r.team, r.instagram && `@${r.instagram}`].filter(Boolean).join(" · ")}</small>}</span>
+                <span className="wtime">{new Date(r.verifiedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Team({ staff }) {
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("reviewer");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const me = (auth.currentUser?.email || "").toLowerCase();
+
+  const add = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg("");
+    try {
+      await setStaff(email, role, name);
+      setMsg(`${email.trim().toLowerCase()} → ${ROLE_NAMES[role]} olarak eklendi.`);
+      setEmail(""); setName("");
+    } catch (x) { setMsg(x.friendly || `Eklenemedi: ${x.message}`); }
+    setBusy(false);
+  };
+  const change = async (s, r) => { try { await setStaff(s.email, r, s.name); } catch (x) { setMsg(x.message); } };
+  const remove = async (s) => {
+    if (!(await askConfirm({ title: "Rol kaldırılsın mı?", text: `${s.name || s.email} artık fotoğrafları göremez ve onaylayamaz.`, ok: "Kaldır", danger: true }))) return;
+    try { await removeStaff(s.email); } catch (x) { setMsg(x.message); }
+  };
+
+  return (
+    <section>
+      <div className="panel">
+        <h3>Ekip üyesine rol ver</h3>
+        <p className="muted small">Kişi siteye <b>Google ile giriş</b> yapmalı; aşağıya o Google hesabının e-postasını yazın.
+          <b> Görevli</b>: fotoğrafları görür, onaylar / reddeder, skorları ve kazananları görür.
+          <b> Yönetici</b>: ek olarak rol verir, görevleri ve ayarları değiştirir.</p>
+        <form className="team-form" onSubmit={add}>
+          <input type="email" required placeholder="ornek@gmail.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input maxLength={80} placeholder="Ad (isteğe bağlı)" value={name} onChange={(e) => setName(e.target.value)} />
+          <select value={role} onChange={(e) => setRole(e.target.value)}>
+            <option value="reviewer">Görevli</option>
+            <option value="admin">Yönetici</option>
+          </select>
+          <CutButton variant="light" disabled={busy}>Rol ver</CutButton>
+        </form>
+        {msg && <p className="toast inline">{msg}</p>}
+      </div>
+
+      <div className="table-wrap" style={{ marginTop: 14 }}>
+        <table className="tbl">
+          <thead><tr><th>Kişi</th><th>Rol</th><th>Ekleyen</th><th /></tr></thead>
+          <tbody>
+            {ADMIN_EMAILS.map((e) => (
+              <tr key={e}><td>{e}</td><td><span className="tag st-role">Ana yönetici</span></td><td className="muted">.env / kurallar</td><td /></tr>
+            ))}
+            {staff.filter((s) => !ADMIN_EMAILS.includes(s.email)).sort((a, b) => a.email.localeCompare(b.email)).map((s) => (
+              <tr key={s.email}>
+                <td>{s.name && <b className="block">{s.name}</b>}<small className="muted">{s.email}</small></td>
+                <td>
+                  <select value={s.role} disabled={s.email === me} onChange={(e) => change(s, e.target.value)}>
+                    <option value="reviewer">Görevli</option>
+                    <option value="admin">Yönetici</option>
+                  </select>
+                </td>
+                <td className="muted">{s.addedByName || "—"}<small className="block">{fmtTime(s.addedAt?.toMillis?.())}</small></td>
+                <td>{s.email !== me && <button className="link bad" onClick={() => remove(s)}>Kaldır</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {staff.length === 0 && <p className="empty">Henüz rol verilmiş ekip üyesi yok.</p>}
+    </section>
+  );
+}
+
+function QrCard() {
+  const [url, setUrl] = useState(() => location.origin);
+  const [img, setImg] = useState("");
+  useEffect(() => {
+    let alive = true;
+    QRCode.toDataURL(url || " ", { width: 640, margin: 2, errorCorrectionLevel: "M", color: { dark: "#10214d", light: "#ffffff" } })
+      .then((d) => alive && setImg(d)).catch(() => setImg(""));
+    return () => { alive = false; };
+  }, [url]);
+  const print = () => {
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<!doctype html><title>GGJ Bingo QR</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;font-family:sans-serif;text-align:center">
+      <div><h1 style="font-size:42px;margin:0 0 8px">Akdeniz GGJ BINGO</h1><p style="font-size:20px;margin:0 0 18px">Okut, adını yaz, görevleri yap, ödülü kap!</p>
+      <img src="${img}" style="width:70vmin;max-width:520px"><p style="font-size:18px">${url.replace(/[<>&"]/g, "")}</p></div>
+      <script>onload=()=>print()<\/script>`);
+    w.document.close();
+  };
+  return (
+    <div className="panel qr-card">
+      <div>
+        <h3>Giriş QR kodu</h3>
+        <p className="muted small">Masalara / duvara asın. Okutan kişi adını yazıp kartını açar; giriş yapması gerekmez.</p>
+        <label className="field"><span>QR'ın açacağı adres</span><input value={url} onChange={(e) => setUrl(e.target.value.trim())} /></label>
+        <div className="row start">
+          <CutButton variant="light" type="button" onClick={print} disabled={!img}>Yazdır</CutButton>
+          {img && <a className="cut-btn cut-btn-ghost" href={img} download="ggj-bingo-qr.png"><span>PNG indir</span></a>}
+        </div>
+      </div>
+      {img && <img className="qr" src={img} alt="Giriş QR kodu" />}
+    </div>
+  );
+}
+
+function Tasks({ squares }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [edit, setEdit] = useState(null);
+
+  const loadDefaults = async () => {
+    if (squares.length && !(await askConfirm({ title: "Varsayılan kart yüklensin mi?", text: "Aynı kimlikli görevlerin üzerine varsayılan 25 görev yazılır.", ok: "Yükle" }))) return;
+    setBusy(true);
+    const b = writeBatch(db);
+    for (const t of DEFAULT_TASKS) {
+      const { id, ...data } = t;
+      b.set(doc(db, "squares", id), data);
+    }
+    await b.commit();
+    setBusy(false); setMsg("Akdeniz GGJ kartının 25 görevi yüklendi.");
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    const { id, index, ...data } = edit; // eslint-disable-line no-unused-vars
+    const newId = id || `c${Date.now().toString(36)}`;
+    await setDoc(doc(db, "squares", newId), { ...data, order: Number(data.order) || 0 });
+    setEdit(null); setMsg("Kaydedildi.");
+  };
+  const remove = async (s) => {
+    if (!(await askConfirm({ title: `“${s.title}” silinsin mi?`, text: "Bu göreve gönderilmiş kayıtlar sayılmaz hale gelir.", ok: "Sil", danger: true }))) return;
+    await deleteDoc(doc(db, "squares", s.id));
+  };
+
+  return (
+    <section>
+      <div className="filters">
+        <CutButton variant="light" onClick={loadDefaults} disabled={busy}>{squares.length ? "Varsayılan kartı yeniden yükle" : "Akdeniz GGJ kartını yükle (25 görev)"}</CutButton>
+        <button onClick={() => setEdit({ icon: "🎯", title: "", text: "", story: false, kind: "none", order: squares.length })}>+ Görev ekle</button>
+      </div>
+      {msg && <p className="toast inline">{msg}</p>}
+      <p className="muted small">{squares.length} görev. Bingo hatları için 25 görev (5×5) önerilir. Sıra numarası kartta soldan sağa, yukarıdan aşağı yerleşimi belirler.</p>
+      <div className="task-list">
+        {squares.map((s, i) => (
+          <div key={s.id} className={`trow ${s.story ? "story" : ""}`}>
+            <span className="num">{String(i + 1).padStart(2, "0")}</span>
+            <span className="ico">{s.icon}</span>
+            <span className="tbody"><b>{s.title}</b><small>{s.text}</small></span>
+            <span className="tags">{s.story && <span className="tag st-story">SARI</span>}<span className="tag">{KIND_LABEL[kindOf(s)]}</span></span>
+            <span className="tact">
+              <button className="link" onClick={() => setEdit({ ...s })}>Düzenle</button>
+              <button className="link bad" onClick={() => remove(s)}>Sil</button>
+            </span>
+          </div>
+        ))}
+      </div>
+      {edit && (
+        <Modal onClose={() => setEdit(null)}>
+          <form onSubmit={save} className="form">
+            <h2>{edit.id ? "Görevi düzenle" : "Yeni görev"}</h2>
+            <div className="two">
+              <label className="field narrowf"><span>Simge</span><input value={edit.icon} maxLength={4} onChange={(e) => setEdit({ ...edit, icon: e.target.value })} /></label>
+              <label className="field"><span>Kısa ad (kartta görünür)</span><input required maxLength={28} value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></label>
+            </div>
+            <label className="field"><span>Görev metni</span><textarea required rows={3} maxLength={300} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} /></label>
+            <div className="two">
+              <label className="field"><span>Kanıt türü</span>
+                <select value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
+                  {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select></label>
+              <label className="field narrowf"><span>Sıra</span><input type="number" value={edit.order} onChange={(e) => setEdit({ ...edit, order: e.target.value })} /></label>
+            </div>
+            <label className="check"><input type="checkbox" checked={!!edit.story} onChange={(e) => setEdit({ ...edit, story: e.target.checked })} />
+              <span>SARI görev: Instagram story paylaşımı şart</span></label>
+            <div className="row">
+              <CutButton type="button" variant="ghost" onClick={() => setEdit(null)}>Vazgeç</CutButton>
+              <CutButton variant="light">Kaydet</CutButton>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+const toLocal = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+const fromLocal = (v) => (v ? new Date(v).getTime() : 0);
+
+function Settings({ settings }) {
+  const [f, setF] = useState(() => ({ ...DEFAULT_SETTINGS, ...settings }));
+  const [msg, setMsg] = useState("");
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+
+  const save = async (e) => {
+    e.preventDefault(); setMsg("");
+    try {
+      await setDoc(doc(db, "config", "settings"), {
+        eventName: f.eventName.slice(0, 60), eventInfo: (f.eventInfo || "").slice(0, 120), igTag: (f.igTag || "").slice(0, 40),
+        gameOpen: !!f.gameOpen, openAt: Math.round(Number(f.openAt) || 0), closeAt: Math.round(Number(f.closeAt) || 0),
+        columns: !!f.columns, winnersCount: Math.max(1, Math.min(100, Math.round(Number(f.winnersCount) || 10))),
+      });
+      setMsg("Ayarlar kaydedildi.");
+    } catch (x) { setMsg(`Kaydedilemedi: ${x.message}`); }
+  };
+
+  return (
+    <>
+    <QrCard />
+    <form className="panel form" onSubmit={save} style={{ marginTop: 14 }}>
+      <label className="check big"><input type="checkbox" checked={f.gameOpen} onChange={set("gameOpen")} /><span>Oyun açık (kapalıyken kimse görev yükleyemez)</span></label>
+      <label className="field"><span>Etkinlik adı</span><input maxLength={60} value={f.eventName} onChange={set("eventName")} /></label>
+      <label className="field"><span>Alt bilgi</span><input maxLength={120} value={f.eventInfo} onChange={set("eventInfo")} /></label>
+      <label className="field"><span>Story etiketi</span><input maxLength={40} value={f.igTag} onChange={set("igTag")} /></label>
+      <div className="two">
+        <label className="field"><span>Başlangıç (isteğe bağlı)</span><input type="datetime-local" value={toLocal(f.openAt)} onChange={(e) => setF({ ...f, openAt: fromLocal(e.target.value) })} /></label>
+        <label className="field"><span>Bitiş (isteğe bağlı)</span><input type="datetime-local" value={toLocal(f.closeAt)} onChange={(e) => setF({ ...f, closeAt: fromLocal(e.target.value) })} /></label>
+      </div>
+      <label className="check"><input type="checkbox" checked={f.columns} onChange={set("columns")} /><span>Dikey sütunlar da bingo sayılsın (varsayılan: yalnızca soldan sağa düz ve çapraz)</span></label>
+      <label className="field narrowf"><span>Kazananlar ekranında kişi</span><input type="number" min={1} max={100} value={f.winnersCount} onChange={set("winnersCount")} /></label>
+      {msg && <p className="toast inline">{msg}</p>}
+      <div className="row"><CutButton variant="light">Kaydet</CutButton></div>
+    </form>
+    </>
+  );
+}
+
+// Ortak yonetim sifresini degistir. Yeni sifreyi tum ekibe iletmek gerekir.
+function PanelPassword() {
+  const [cur, setCur] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const save = async (e) => {
+    e.preventDefault(); setMsg("");
+    if (next !== again) { setMsg("Yeni şifreler aynı değil."); return; }
+    setBusy(true);
+    try { await changePanelPassword(cur, next); setCur(""); setNext(""); setAgain(""); setMsg("Şifre değişti ✓ Yeni şifreyi ekibe ilet; diğer cihazlar en geç 1 saat içinde yeniden giriş ister."); }
+    catch (x) { setMsg(x.friendly || x.message); }
+    setBusy(false);
+  };
+  return (
+    <form className="panel form" onSubmit={save} style={{ marginTop: 14 }}>
+      <h3>Yönetim şifresini değiştir</h3>
+      <p className="muted small">Bütün organizasyon ekibi aynı kullanıcı adı ve şifreyle girer. Şifre sızarsa ya da ekipten biri ayrılırsa buradan değiştir.</p>
+      <label className="field"><span>Mevcut şifre</span><input type="password" required autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} /></label>
+      <div className="two">
+        <label className="field"><span>Yeni şifre (en az 8)</span><input type="password" required minLength={8} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></label>
+        <label className="field"><span>Yeni şifre (tekrar)</span><input type="password" required minLength={8} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></label>
+      </div>
+      {msg && <p className={msg.includes("✓") ? "ok-note" : "error"}>{msg}</p>}
+      <CutButton variant="light" disabled={busy}>{busy ? "Değiştiriliyor…" : "Şifreyi değiştir"}</CutButton>
+    </form>
+  );
+}
+
+// Oyuncunun henuz gondermedigi gorev: durum + (kanitsiz gorevde) yerinde onay
+function NotSubmitted({ user, square, onClose }) {
+  const kind = kindOf(square);
+  const [storySeen, setStorySeen] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const mark = async () => {
+    setBusy(true); setErr("");
+    try { await staffMarkDone(user.uid, square, { storySeen, note: note.trim() }); onClose(); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose}>
+      <p className="eyebrow">Görev {String(square.index + 1).padStart(2, "0")} · {KIND_LABEL[kind]}
+        {square.story && <span className="tag st-story">SARI</span>}</p>
+      <h2 className="task-title">{square.icon} {square.title}</h2>
+      <p className="task-text">{square.text}</p>
+      <dl className="meta">
+        <dt>Oyuncu</dt><dd>{user?.name || "?"} <small className="muted">{user?.team}</small></dd>
+        <dt>Durum</dt><dd>Henüz gönderilmedi</dd>
+      </dl>
+      {kind === "none" ? (
+        <div className="mark-box">
+          <p className="small">Bu görev fotoğraf/video istemiyor. Oyuncunun görevi yaptığını <b>yerinde gördüysen</b> buradan onaylayabilirsin.</p>
+          {square.story && <label className="check"><input type="checkbox" checked={storySeen} onChange={(e) => setStorySeen(e.target.checked)} />
+            <span>@akdenizgamejam etiketli story'yi de gördüm</span></label>}
+          <label className="field"><span>Not (isteğe bağlı)</span><input maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          {err && <p className="error">{err}</p>}
+          <CutButton variant="ok" onClick={mark} disabled={busy || (square.story && !storySeen)}>✓ Yerinde gördüm, onayla</CutButton>
+        </div>
+      ) : (
+        <p className="no-proof">Bu görev {kind === "video" ? "video" : kind === "shot" ? "ekran görüntüsü" : "fotoğraf"} istiyor.
+          Oyuncu “Yaptım” deyip yükleyince <b>İnceleme</b> sekmesine düşer, onayı oradan (ya da bu karttan) verirsin.</p>
+      )}
+    </Modal>
+  );
+}

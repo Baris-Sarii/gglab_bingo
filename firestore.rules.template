@@ -1,0 +1,243 @@
+rules_version = '2';
+// Akdeniz GGJ Bingo — Firestore guvenlik kurallari.
+// Bu bir sablondur: `npm run rules:build` yonetici e-postalarini yerlestirip firestore.rules uretir.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function settingsExist() { return exists(/databases/$(db)/documents/config/settings); }
+    function settings() { return get(/databases/$(db)/documents/config/settings).data; }
+    // Elle ac/kapa + opsiyonel baslangic/bitis (epoch ms, 0 = yok)
+    function gameOpen() {
+      return !settingsExist() || (
+        settings().get('gameOpen', true)
+        && (settings().get('openAt', 0) == 0 || request.time.toMillis() >= settings().get('openAt', 0))
+        && (settings().get('closeAt', 0) == 0 || request.time.toMillis() < settings().get('closeAt', 0)));
+    }
+    function signedIn() { return request.auth != null; }
+    // Anonim (QR ile hizli giris) oturumlarda e-posta yoktur -> bos string
+    function myEmail() { return request.auth.token.get('email', '').lower(); }
+    function verified() { return request.auth.token.get('email_verified', false) == true; }
+    // Ortak yonetim hesabi: 🔒 Yonetim ekranindan kullanici adi + sifre ile girilir (Firebase e-posta/sifre).
+    // Sifre burada degil, Firebase Authentication'da saklanir. Yalnizca bu tek hesap, yalnizca sifreyle girildiyse.
+    function isPanelLogin() {
+      return signedIn() && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'password' && myEmail() == '__PANEL_EMAIL__';
+    }
+    // Ana yoneticiler: ortak yonetim hesabi + (istege bagli) .env'deki Google e-postalari.
+    function isOwnerAdmin() { return isPanelLogin() || (signedIn() && verified() && myEmail() in __ADMIN_EMAILS__); }
+    // Panelden atanan rol: staff/{eposta} -> 'admin' | 'reviewer' (gorevli)
+    function staffRole() {
+      return signedIn() && verified() && myEmail() != ''
+        && exists(/databases/$(db)/documents/staff/$(myEmail()))
+        ? get(/databases/$(db)/documents/staff/$(myEmail())).data.role : '';
+    }
+    function isAdmin() { return isOwnerAdmin() || staffRole() == 'admin'; }
+    // Gorevli: fotograflari gorup onaylayabilir / reddedebilir
+    function isStaff() { return isOwnerAdmin() || staffRole() in ['admin', 'reviewer']; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function optStr(data, key, max) { return data.get(key, '') is string && data.get(key, '').size() <= max; }
+    function claimPath(uid, sq) { return /databases/$(db)/documents/users/$(uid)/claims/$(sq); }
+
+    // Gorevin istedigi kanit: none (gorevli yerinde kontrol eder) | photo | shot | video. Belirtilmemisse photo.
+    function squareKind(sq) {
+      let k = get(/databases/$(db)/documents/squares/$(sq)).data.get('kind', 'photo');
+      return k in ['none', 'photo', 'shot', 'video'] ? k : 'photo';
+    }
+    function mediaOk(uid, sq, d, kind) {
+      return (kind in ['photo', 'shot']
+          // fotograf / ekran goruntusu isteyen gorev: tam boy + kucuk resim zorunlu
+          && d.get('media', '') == 'photo' && d.get('thumb', false) == true
+          && existsAfter(/databases/$(db)/documents/users/$(uid)/proofs/$(sq)))
+        || (kind == 'video' && (
+          // video Storage'a yuklendi: yol oyuncunun kendi klasoru olmali
+          (d.get('media', '') == 'video'
+            && d.get('videoPath', '') == 'users/' + uid + '/videos/' + sq
+            && d.get('videoType', '') is string && d.get('videoType', '').matches('video/.*'))
+          // video yukleme kapaliysa: baglanti ya da gorevli yerinde gorur
+          || (d.get('media', '') == 'link' && d.get('videoUrl', '').size() > 0)
+          || d.get('media', '') == 'none'))
+        // kanit istemeyen gorev: yukleme yok, gorevli kontrol eder
+        || (kind == 'none' && d.get('media', '') == 'none'
+          && !existsAfter(/databases/$(db)/documents/users/$(uid)/proofs/$(sq)));
+    }
+
+    // Oyuncu profili
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isStaff();
+      allow list: if isStaff();
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'team', 'email', 'photoURL', 'instagram', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
+        && optStr(request.resource.data, 'team', 60)
+        && request.resource.data.get('email', '') == request.auth.token.get('email', '')
+        && optStr(request.resource.data, 'photoURL', 500)
+        && optStr(request.resource.data, 'instagram', 40)
+        && request.resource.data.createdAt == request.time;
+      // Oyuncu adini, ekibini, Instagram'ini degistirebilir; e-posta yalnizca Google'a baglaninca (token ile ayni)
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team', 'instagram', 'email'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
+        && optStr(request.resource.data, 'team', 60)
+        && optStr(request.resource.data, 'instagram', 40)
+        && request.resource.data.get('email', '') == request.auth.token.get('email', '');
+      allow delete: if isAdmin();
+
+      // Tamamlanan gorevler (yalnizca metadata; fotograflar ayri dokumanlarda).
+      // Oyuncu "pending" olarak olusturur; durumu yalnizca gorevli/yonetici degistirir.
+      match /claims/{sq} {
+        allow read: if isOwner(uid) || isStaff();
+        allow create: if isOwner(uid)
+          && gameOpen()
+          && exists(/databases/$(db)/documents/squares/$(sq))
+          && request.resource.data.keys().hasOnly(['status', 'createdAt', 'media', 'thumb', 'videoUrl', 'videoPath', 'videoType', 'note', 'storyShared'])
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time
+          && optStr(request.resource.data, 'videoUrl', 500)
+          && optStr(request.resource.data, 'note', 280)
+          && request.resource.data.get('storyShared', false) is bool
+          && request.resource.data.get('thumb', false) is bool
+          // SARI gorevlerde story paylasimi onayi zorunlu
+          && (!get(/databases/$(db)/documents/squares/$(sq)).data.get('story', false)
+              || request.resource.data.get('storyShared', false) == true)
+          // kanit yalnizca gorev istiyorsa zorunlu (gorevin 'kind' alanina gore)
+          && mediaOk(uid, sq, request.resource.data, squareKind(sq))
+          // kucuk resim varsa ayni toplu yazmada olusmali
+          && (request.resource.data.get('thumb', false) == false
+              || existsAfter(/databases/$(db)/documents/users/$(uid)/thumbs/$(sq)));
+        // Gorevli, kanit istemeyen (kind none) gorevi oyuncu "Yaptim" demeden de yerinde gorup onaylayabilir.
+        // Fotograf/video isteyen gorevlerde bu yol yok: oyuncunun yuklemesi gerekir.
+        allow create: if isStaff()
+          && exists(/databases/$(db)/documents/squares/$(sq))
+          && squareKind(sq) == 'none'
+          && request.resource.data.keys().hasOnly(['status', 'createdAt', 'media', 'thumb', 'storyShared', 'reviewedAt', 'reviewedBy', 'reviewerName', 'reviewNote', 'byStaff'])
+          && request.resource.data.status == 'approved'
+          && request.resource.data.media == 'none'
+          && request.resource.data.get('thumb', false) == false
+          && request.resource.data.byStaff == true
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.reviewedAt == request.time
+          && request.resource.data.reviewedBy == request.auth.uid
+          && optStr(request.resource.data, 'reviewerName', 80)
+          && optStr(request.resource.data, 'reviewNote', 200)
+          && (!get(/databases/$(db)/documents/squares/$(sq)).data.get('story', false)
+              || request.resource.data.get('storyShared', false) == true);
+        // Gorevli inceler; kim onayladigi kayda kendi kimligiyle yazilir
+        allow update: if isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewNote', 'reviewedBy', 'reviewerName'])
+          && request.resource.data.status in ['pending', 'approved', 'rejected']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt == request.time
+          && optStr(request.resource.data, 'reviewNote', 200)
+          && optStr(request.resource.data, 'reviewerName', 80);
+        // Oyuncu onaylanmamis gorevini geri alip yeniden yukleyebilir
+        allow delete: if isAdmin() || (isOwner(uid) && gameOpen() && resource.data.status != 'approved');
+      }
+
+      // Tam boy kanit fotografi (JPEG bayt dizisi, < ~900 KB)
+      match /proofs/{sq} {
+        allow read: if isOwner(uid) || isStaff();
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['img', 'type'])
+          && request.resource.data.img is bytes
+          && request.resource.data.img.size() <= 420000
+          && request.resource.data.type in ['image/jpeg', 'image/webp']
+          && existsAfter(claimPath(uid, sq));
+        // yalnizca gorevle birlikte silinebilir
+        allow delete: if isAdmin() || (isOwner(uid) && !existsAfter(claimPath(uid, sq)));
+        allow update: if false;
+      }
+
+      // Tahtada gosterilen kucuk resim (< ~40 KB)
+      match /thumbs/{sq} {
+        allow read: if isOwner(uid) || isStaff();
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['img', 'type'])
+          && request.resource.data.img is bytes
+          && request.resource.data.img.size() <= 40000
+          && request.resource.data.type in ['image/jpeg', 'image/webp']
+          && existsAfter(claimPath(uid, sq));
+        allow delete: if isAdmin() || (isOwner(uid) && !existsAfter(claimPath(uid, sq)));
+        allow update: if false;
+      }
+    }
+
+    // Gorevliler tum gorevleri listeleyebilsin (inceleme kuyrugu, skor tablosu)
+    match /{path=**}/claims/{id} {
+      allow read: if isStaff();
+    }
+
+    // Organizasyon ekibi rolleri. Belge kimligi = kucuk harfli Google e-postasi.
+    match /staff/{email} {
+      allow get: if signedIn() && (myEmail() == email || isStaff());
+      allow list: if isStaff();
+      allow create, update: if isAdmin()
+        && email == email.lower()
+        && request.resource.data.keys().hasOnly(['role', 'name', 'addedBy', 'addedByName', 'addedAt'])
+        && request.resource.data.role in ['admin', 'reviewer']
+        && request.resource.data.addedBy == request.auth.uid
+        && request.resource.data.addedAt == request.time
+        && optStr(request.resource.data, 'name', 80)
+        && optStr(request.resource.data, 'addedByName', 80);
+      // kimse kendi rolunu silemez (kilitlenmeyi onler)
+      allow delete: if isAdmin() && email != myEmail();
+    }
+
+    // Bingo Kulesi: herkese acik ilerleme (ad, ekip, avatar, bingo sayisi ve zamanlari).
+    // Oyuncu yalnizca kendi ad/ekip/avatarini yazar; bingo sayisini yalnizca gorevli (onay sirasinda) yazar.
+    function avatarOk(d) {
+      return !d.keys().hasAny(['avatar']) || (d.avatar is map
+        && d.avatar.keys().hasOnly(['e', 'c', 'h'])
+        && d.avatar.e is string && d.avatar.e.size() >= 1 && d.avatar.e.size() <= 16
+        && d.avatar.c is int && d.avatar.c >= 0 && d.avatar.c < 12
+        && d.avatar.h is int && d.avatar.h >= 0 && d.avatar.h < 10);
+    }
+    function towerProfileOk(d) {
+      return d.name is string && d.name.size() >= 2 && d.name.size() <= 80 && optStr(d, 'team', 60) && avatarOk(d);
+    }
+    function towerProgressOk(d) {
+      return d.lines is int && d.lines >= 0 && d.lines <= 5
+        && d.approved is int && d.approved >= 0 && d.approved <= 100
+        && d.lineTimes is list && d.lineTimes.size() <= 5
+        && d.updatedAt == request.time;
+    }
+    match /board/{uid} {
+      allow read: if signedIn();
+      allow create: if (isOwner(uid)
+          && request.resource.data.keys().hasOnly(['name', 'team', 'avatar'])
+          && towerProfileOk(request.resource.data))
+        || (isStaff()
+          && request.resource.data.keys().hasOnly(['name', 'team', 'avatar', 'lines', 'lineTimes', 'approved', 'updatedAt'])
+          && towerProfileOk(request.resource.data) && towerProgressOk(request.resource.data));
+      allow update: if (isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team', 'avatar'])
+          && towerProfileOk(request.resource.data))
+        || (isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team', 'lines', 'lineTimes', 'approved', 'updatedAt'])
+          && towerProfileOk(request.resource.data) && towerProgressOk(request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // Etkinlik ayarlari
+    match /config/settings {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['eventName', 'eventInfo', 'igTag', 'gameOpen', 'openAt', 'closeAt', 'columns', 'winnersCount'])
+        && request.resource.data.eventName is string && request.resource.data.eventName.size() <= 60
+        && optStr(request.resource.data, 'eventInfo', 120)
+        && optStr(request.resource.data, 'igTag', 40)
+        && request.resource.data.gameOpen is bool
+        && request.resource.data.get('openAt', 0) is int && request.resource.data.get('openAt', 0) >= 0
+        && request.resource.data.get('closeAt', 0) is int && request.resource.data.get('closeAt', 0) >= 0
+        && request.resource.data.get('columns', false) is bool
+        && request.resource.data.get('winnersCount', 10) is int
+        && request.resource.data.get('winnersCount', 10) >= 1 && request.resource.data.get('winnersCount', 10) <= 100;
+    }
+
+    // Bingo gorevleri
+    match /squares/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}

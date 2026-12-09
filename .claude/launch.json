@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "bingo-emulator", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--mode", "emulator", "--port", "5173", "--strictPort"], "port": 5173 }
+  ]
+}

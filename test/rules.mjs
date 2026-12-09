@@ -1,0 +1,235 @@
+// Guvenlik kurali testleri (Firestore + Storage emulatoru): npm run test:rules
+import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
+import { readFileSync } from "node:fs";
+import { ref as sref, uploadBytes, getBytes, deleteObject } from "firebase/storage";
+import { doc, writeBatch, serverTimestamp, setDoc, getDoc, updateDoc, deleteDoc, Bytes, collectionGroup, getDocs, collection } from "firebase/firestore";
+
+// Testler kendi emulatorunu ayri portlarda acar (firebase.test.json: 8180 / 9299): npm run test:rules
+// Gelistirme emulatorune (8080) karsi calistirilirsa oradaki kart/oyuncu verisi silinirdi; bu engellenir.
+const FS = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8180").split(":");
+const ST = (process.env.FIREBASE_STORAGE_EMULATOR_HOST || "127.0.0.1:9299").split(":");
+if (FS[1] === "8080" && !process.env.ALLOW_WIPE) {
+  console.error("Testler gelistirme emulatorunun (8080) verisini silerdi; durduruldu. 'npm run test:rules' kullanin.");
+  process.exit(1);
+}
+const env = await initializeTestEnvironment({
+  projectId: "demo-ggj-bingo",
+  firestore: { rules: readFileSync("firestore.rules", "utf8"), host: FS[0], port: +FS[1] },
+  storage: { rules: readFileSync("storage.rules", "utf8"), host: ST[0], port: +ST[1] },
+});
+await env.clearFirestore();
+await env.clearStorage();
+await env.withSecurityRulesDisabled(async (c) => {
+  await setDoc(doc(c.firestore(), "squares", "g01"), { title: "a", text: "a", story: false, kind: "photo", order: 0 });
+  await setDoc(doc(c.firestore(), "squares", "g02"), { title: "b", text: "b", story: true, kind: "photo", order: 1 });
+  await setDoc(doc(c.firestore(), "squares", "g03"), { title: "c", text: "c", story: false, kind: "video", order: 2 });
+  await setDoc(doc(c.firestore(), "squares", "g04"), { title: "d", text: "d", story: false, kind: "none", order: 3 });
+  await setDoc(doc(c.firestore(), "squares", "g05"), { title: "e", text: "e", story: false, kind: "shot", order: 4 });
+  await setDoc(doc(c.firestore(), "squares", "g06"), { title: "f", text: "f", story: true, kind: "none", order: 5 });
+  await setDoc(doc(c.firestore(), "squares", "g07"), { title: "g", text: "g", story: false, order: 6 }); // tur yok -> fotograf
+});
+
+let n = 0;
+const ok = async (name, p) => { await assertSucceeds(p); n++; console.log("  ✓", name); };
+const no = async (name, p) => { await assertFails(p); n++; console.log("  ✓ (engellendi)", name); };
+
+const mk = (uid, email = uid + "@x.com") => env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+// QR ile hizli giris: anonim oturum, e-posta yok
+const anonCtx = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore();
+const alice = mk("alice"), bob = mk("bob"), adm = mk("adm", "Admin@Example.com");
+const anon = env.unauthenticatedContext().firestore();
+const img = (size) => Bytes.fromUint8Array(new Uint8Array(size));
+const user = (db, uid, extra = {}) => setDoc(doc(db, "users", uid), { name: uid, email: uid + "@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), ...extra });
+const submit = (db, uid, sq, { claim = {}, full = 1000, thumb = 500, skipProof = false, skipThumb = false } = {}) => {
+  const b = writeBatch(db);
+  b.set(doc(db, "users", uid, "claims", sq), { status: "pending", createdAt: serverTimestamp(), media: "photo", thumb: !skipThumb, videoUrl: "", note: "", storyShared: false, ...claim });
+  if (!skipProof) b.set(doc(db, "users", uid, "proofs", sq), { img: img(full), type: "image/jpeg" });
+  if (!skipThumb) b.set(doc(db, "users", uid, "thumbs", sq), { img: img(thumb), type: "image/jpeg" });
+  return b.commit();
+};
+const withdraw = (db, uid, sq) => {
+  const b = writeBatch(db);
+  ["claims", "proofs", "thumbs"].forEach((k) => b.delete(doc(db, "users", uid, k, sq)));
+  return b.commit();
+};
+
+console.log("Profil");
+await ok("kendi profilini olusturur", user(alice, "alice"));
+await ok("bob profili", user(bob, "bob"));
+await no("baskasi adina profil", user(alice, "mallory"));
+await no("sahte e-posta ile profil", setDoc(doc(mk("eve"), "users", "eve"), { name: "e", email: "admin@example.com", createdAt: serverTimestamp() }));
+const qr = anonCtx("qr1");
+await ok("QR ile anonim profil (ad + ekip)", setDoc(doc(qr, "users", "qr1"), { name: "Deniz", team: "Pixel", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp() }));
+await no("anonim kullanici e-posta uyduramaz", setDoc(doc(anonCtx("qr2"), "users", "qr2"), { name: "X Y", email: "admin@example.com", createdAt: serverTimestamp() }));
+await no("tek harfli ad", setDoc(doc(anonCtx("qr3"), "users", "qr3"), { name: "X", createdAt: serverTimestamp() }));
+await ok("anonim oyuncu gorev yukler", submit(qr, "qr1", "g01"));
+await no("anonim oyuncu baskasinin fotografini okuyamaz", getDoc(doc(qr, "users", "alice", "proofs", "g01")));
+await no("anonim oyuncu rol listesini okuyamaz", getDocs(collection(qr, "staff")));
+await ok("ekip adini degistirme", updateDoc(doc(qr, "users", "qr1"), { team: "Pixel Pirates" }));
+await ok("instagram guncelleme", updateDoc(doc(alice, "users", "alice"), { instagram: "alice.gg" }));
+await ok("adini duzeltme", updateDoc(doc(alice, "users", "alice"), { name: "Alice Kaya" }));
+await no("ad bos birakilamaz", updateDoc(doc(alice, "users", "alice"), { name: "" }));
+await no("e-posta uydurma", updateDoc(doc(alice, "users", "alice"), { email: "admin@example.com" }));
+await no("baskasinin profilini okuma", getDoc(doc(bob, "users", "alice")));
+await no("oyuncu kullanici listesi", getDocs(collection(alice, "users")));
+
+console.log("Gorev yukleme");
+await ok("fotografli gorev", submit(alice, "alice", "g01"));
+await no("ayni gorevi tekrar", submit(alice, "alice", "g01"));
+await no("fotograf isteyen gorev fotografsiz", submit(alice, "alice", "g05", { skipProof: true }));
+await no("fotograf isteyen gorev kanitsiz ('none' diyerek)", submit(alice, "alice", "g05", { skipProof: true, skipThumb: true, claim: { media: "none" } }));
+await no("kucuk resimsiz fotograf", submit(alice, "alice", "g05", { skipThumb: true }));
+await no("cok buyuk fotograf", submit(alice, "alice", "g05", { full: 950000 }));
+await no("cok buyuk kucuk resim", submit(alice, "alice", "g05", { thumb: 50000 }));
+await no("kendini onaylama", submit(alice, "alice", "g05", { claim: { status: "approved" } }));
+await no("olmayan gorev", submit(alice, "alice", "zz99"));
+await no("fazladan alan", submit(alice, "alice", "g05", { claim: { score: 999 } }));
+await no("turu belirtilmemis gorev fotograf ister", submit(alice, "alice", "g07", { skipProof: true, skipThumb: true, claim: { media: "none" } }));
+await no("SARI gorev story onaysiz", submit(alice, "alice", "g02"));
+await ok("SARI gorev story onayli", submit(alice, "alice", "g02", { claim: { storyShared: true } }));
+await no("baskasi adina yukleme", submit(alice, "bob", "g01"));
+await no("fotografi sonradan degistirme", setDoc(doc(alice, "users", "alice", "proofs", "g01"), { img: img(10), type: "image/jpeg" }));
+await no("claim'i kendisi guncelleme", updateDoc(doc(alice, "users", "alice", "claims", "g01"), { status: "approved" }));
+await no("baskasinin fotografini okuma", getDoc(doc(bob, "users", "alice", "proofs", "g01")));
+await ok("kendi fotografini okuma", getDoc(doc(alice, "users", "alice", "proofs", "g01")));
+await no("yalnizca fotografi silme (claim kalirken)", deleteDoc(doc(alice, "users", "alice", "proofs", "g01")));
+
+console.log("Kanit turleri");
+const noFile = (db, uid, sq, claim = {}) => submit(db, uid, sq, { skipProof: true, skipThumb: true, claim: { media: "none", ...claim } });
+await ok("kanit istemeyen gorev: sadece 'Yaptim'", noFile(bob, "bob", "g04"));
+await no("kanit istemeyen goreve fotograf eklenemez", submit(alice, "alice", "g04"));
+await no("SARI kanitsiz gorev story onaysiz", noFile(alice, "alice", "g06"));
+await ok("SARI kanitsiz gorev story onayli", noFile(alice, "alice", "g06", { storyShared: true }));
+await no("video gorevi, video yolu baskasinin klasoru", noFile(alice, "alice", "g03", { media: "video", videoPath: "users/bob/videos/g03", videoType: "video/mp4" }));
+await no("video gorevi, video olmayan tur", noFile(alice, "alice", "g03", { media: "video", videoPath: "users/alice/videos/g03", videoType: "image/png" }));
+await no("video gorevi, bos baglanti", noFile(alice, "alice", "g03", { media: "link", videoUrl: "" }));
+await ok("video gorevi, baglanti ile (yukleme kapaliyken)", noFile(alice, "alice", "g03", { media: "link", videoUrl: "https://youtu.be/x" }));
+await ok("baglantili video gorevi geri alinir", withdraw(alice, "alice", "g03"));
+
+console.log("Video yukleme (Storage)");
+const st = (uid, email) => env.authenticatedContext(uid, email ? { email, email_verified: true } : { firebase: { sign_in_provider: "anonymous" } }).storage();
+const vid = new Uint8Array(2048);
+const qrSt = st("qr1");
+await ok("oyuncu kendi klasorune video yukler", uploadBytes(sref(qrSt, "users/qr1/videos/g03"), vid, { contentType: "video/mp4" }));
+await no("baskasinin klasorune video", uploadBytes(sref(qrSt, "users/bob/videos/g03"), vid, { contentType: "video/mp4" }));
+await no("video olmayan dosya", uploadBytes(sref(qrSt, "users/qr1/videos/g05"), vid, { contentType: "image/jpeg" }));
+await no("olmayan goreve video", uploadBytes(sref(qrSt, "users/qr1/videos/zz99"), vid, { contentType: "video/mp4" }));
+await no("baska klasore dosya", uploadBytes(sref(qrSt, "baska/dosya"), vid, { contentType: "video/mp4" }));
+await ok("videolu gorev kaydi (kucuk resimle)", submit(qr, "qr1", "g03", { skipProof: true, claim: { media: "video", videoPath: "users/qr1/videos/g03", videoType: "video/mp4" } }));
+await no("gonderildikten sonra video degistirilemez", uploadBytes(sref(qrSt, "users/qr1/videos/g03"), vid, { contentType: "video/mp4" }));
+await no("gonderildikten sonra video silinemez", deleteObject(sref(qrSt, "users/qr1/videos/g03")));
+await ok("oyuncu kendi videosunu izler", getBytes(sref(qrSt, "users/qr1/videos/g03")));
+await no("baska oyuncu videoyu izleyemez", getBytes(sref(st("bob", "bob@x.com"), "users/qr1/videos/g03")));
+await ok("ana yonetici videoyu izler", getBytes(sref(st("adm", "admin@example.com"), "users/qr1/videos/g03")));
+
+console.log("Roller");
+const rev = mk("rev", "gorevli@x.com"), sub = mk("sub", "yonetici2@x.com");
+await no("rolsuz kisi fotograf okuyamaz", getDoc(doc(rev, "users", "alice", "proofs", "g01")));
+await no("rolsuz kisi kendine rol veremez", setDoc(doc(rev, "staff", "gorevli@x.com"), { role: "admin", addedBy: "rev", addedAt: serverTimestamp() }));
+const staffDoc = (by, role) => ({ role, name: "", addedBy: by, addedByName: "", addedAt: serverTimestamp() });
+await ok("ana yonetici gorevli atar", setDoc(doc(adm, "staff", "gorevli@x.com"), staffDoc("adm", "reviewer")));
+await ok("ana yonetici yonetici atar", setDoc(doc(adm, "staff", "yonetici2@x.com"), staffDoc("adm", "admin")));
+await no("buyuk harfli e-posta kimligi", setDoc(doc(adm, "staff", "Biri@x.com"), staffDoc("adm", "reviewer")));
+await no("gecersiz rol", setDoc(doc(adm, "staff", "biri@x.com"), staffDoc("adm", "superuser")));
+await no("baskasi adina atama", setDoc(doc(adm, "staff", "biri@x.com"), staffDoc("rev", "reviewer")));
+await ok("gorevli kendi rolunu okur", getDoc(doc(rev, "staff", "gorevli@x.com")));
+await ok("gorevli tum gorevleri listeler", getDocs(collectionGroup(rev, "claims")));
+await ok("gorevli fotograf okur", getDoc(doc(rev, "users", "qr1", "proofs", "g01")));
+await ok("gorevli videoyu izler", getBytes(sref(st("rev", "gorevli@x.com"), "users/qr1/videos/g03")));
+await ok("gorevli onaylar (kendi kimligiyle)", updateDoc(doc(rev, "users", "qr1", "claims", "g01"), { status: "approved", reviewNote: "", reviewedAt: serverTimestamp(), reviewedBy: "rev", reviewerName: "Görevli" }));
+await no("gorevli baskasi adina onaylayamaz", updateDoc(doc(rev, "users", "qr1", "claims", "g01"), { status: "rejected", reviewedAt: serverTimestamp(), reviewedBy: "adm" }));
+await no("gorevli rol veremez", setDoc(doc(rev, "staff", "biri@x.com"), staffDoc("rev", "reviewer")));
+await no("gorevli ayar degistiremez", setDoc(doc(rev, "config", "settings"), { eventName: "x", gameOpen: false }));
+await no("gorevli gorev ekleyemez", setDoc(doc(rev, "squares", "x"), { title: "x" }));
+await no("gorevli gorev silemez", deleteDoc(doc(rev, "users", "qr1", "claims", "g01")));
+await ok("atanan yonetici gorevli ekler", setDoc(doc(sub, "staff", "biri@x.com"), staffDoc("sub", "reviewer")));
+await ok("atanan yonetici ayar kaydeder", setDoc(doc(sub, "config", "settings"), { eventName: "GGJ", gameOpen: true }));
+await no("yonetici kendi rolunu silemez", deleteDoc(doc(sub, "staff", "yonetici2@x.com")));
+await ok("rol kaldirma", deleteDoc(doc(sub, "staff", "biri@x.com")));
+await ok("gorevlinin rolu kaldirilir", deleteDoc(doc(adm, "staff", "gorevli@x.com")));
+await no("rolu kalkan gorevli videoyu izleyemez", getBytes(sref(st("rev", "gorevli@x.com"), "users/qr1/videos/g03")));
+await no("rolu kalkan gorevli artik onaylayamaz", updateDoc(doc(rev, "users", "qr1", "claims", "g01"), { status: "pending", reviewedAt: serverTimestamp(), reviewedBy: "rev" }));
+const unverified = env.authenticatedContext("fake", { email: "admin@example.com", email_verified: false }).firestore();
+await no("dogrulanmamis e-posta yonetici sayilmaz", getDocs(collectionGroup(unverified, "claims")));
+
+console.log("Yonetici");
+await ok("tum claimleri listeleme", getDocs(collectionGroup(adm, "claims")));
+await no("oyuncu tum claimleri listeleyemez", getDocs(collectionGroup(alice, "claims")));
+await ok("kullanici listesi", getDocs(collection(adm, "users")));
+await ok("fotograf okuma", getDoc(doc(adm, "users", "alice", "proofs", "g01")));
+await ok("onaylama", updateDoc(doc(adm, "users", "alice", "claims", "g01"), { status: "approved", reviewNote: "", reviewedAt: serverTimestamp(), reviewedBy: "adm", reviewerName: "Admin" }));
+await no("onaylayan bilgisi olmadan onay", updateDoc(doc(adm, "users", "alice", "claims", "g02"), { status: "approved", reviewedAt: serverTimestamp() }));
+await no("gecersiz durum", updateDoc(doc(adm, "users", "alice", "claims", "g02"), { status: "winner", reviewedAt: serverTimestamp(), reviewedBy: "adm" }));
+await no("yonetici kanit zamanini degistiremez", updateDoc(doc(adm, "users", "alice", "claims", "g02"), { createdAt: serverTimestamp(), reviewedAt: serverTimestamp(), reviewedBy: "adm" }));
+await ok("reddetme", updateDoc(doc(adm, "users", "alice", "claims", "g02"), { status: "rejected", reviewNote: "story yok", reviewedAt: serverTimestamp(), reviewedBy: "adm", reviewerName: "Admin" }));
+await no("oyuncu ayar degistiremez", setDoc(doc(alice, "config", "settings"), { eventName: "x", gameOpen: true }));
+await ok("ayar kaydetme", setDoc(doc(adm, "config", "settings"), { eventName: "GGJ", eventInfo: "", igTag: "@akdenizgamejam", gameOpen: true, openAt: 0, closeAt: 0, columns: false, winnersCount: 10 }));
+await no("oyuncu gorev ekleyemez", setDoc(doc(alice, "squares", "hack"), { title: "x" }));
+await ok("herkes ayarlari okur", getDoc(doc(anon, "config", "settings")));
+await no("girissiz gorev okuma", getDoc(doc(anon, "squares", "g01")));
+
+console.log("Ortak yonetim hesabi (kullanici adi + sifre)");
+const PANEL = "gglabakdeniz@panel.gglabakdeniz.com";
+const pw = (uid, email) => env.authenticatedContext(uid, { email, email_verified: false, firebase: { sign_in_provider: "password" } });
+const panel = pw("panel", PANEL).firestore();
+await ok("sifreyle giren yonetim hesabi tum gorevleri gorur", getDocs(collectionGroup(panel, "claims")));
+await ok("yonetim hesabi onaylar", updateDoc(doc(panel, "users", "alice", "claims", "g02"), { status: "rejected", reviewNote: "tekrar", reviewedAt: serverTimestamp(), reviewedBy: "panel", reviewerName: "Ayşe (GG Lab)" }));
+await ok("yonetim hesabi ayar kaydeder", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", eventInfo: "", igTag: "@akdenizgamejam", gameOpen: true, openAt: 0, closeAt: 0, columns: false, winnersCount: 10 }));
+await ok("yonetim hesabi gorev ekler", setDoc(doc(panel, "squares", "zz"), { title: "x", order: 99 }));
+await ok("yonetim hesabi gorev siler", deleteDoc(doc(panel, "squares", "zz")));
+await ok("yonetim hesabi videoyu izler", getBytes(sref(pw("panel", PANEL).storage(), "users/qr1/videos/g03")));
+await no("baska kullanici adiyla sifreli hesap yonetici sayilmaz", getDocs(collectionGroup(pw("x", "baskasi@panel.gglabakdeniz.com").firestore(), "claims")));
+await no("ayni e-posta Google'dan (sifresiz) gelirse yonetici sayilmaz", getDocs(collectionGroup(env.authenticatedContext("g", { email: PANEL, email_verified: false, firebase: { sign_in_provider: "google.com" } }).firestore(), "claims")));
+await no("ayni e-posta anonim/ozel tokenla yonetici sayilmaz", getDocs(collectionGroup(env.authenticatedContext("c", { email: PANEL }).firestore(), "claims")));
+await no("sifreli rastgele hesap videoyu izleyemez", getBytes(sref(pw("y", "biri@gmail.com").storage(), "users/qr1/videos/g03")));
+await no("yonetim hesabi baskasi adina onay yazamaz", updateDoc(doc(panel, "users", "alice", "claims", "g02"), { status: "approved", reviewedAt: serverTimestamp(), reviewedBy: "adm" }));
+
+console.log("Gorevli yerinde onayi (kanitsiz gorev)");
+const mark = (ctx, uid, sq, extra = {}) => setDoc(doc(ctx, "users", uid, "claims", sq), {
+  status: "approved", createdAt: serverTimestamp(), media: "none", byStaff: true,
+  reviewedAt: serverTimestamp(), reviewedBy: ctx === panel ? "panel" : "adm", reviewerName: "Ayşe", reviewNote: "", ...extra });
+await ok("gorevli kanitsiz gorevi oyuncu gondermeden onaylar", mark(panel, "dave", "g04"));
+await no("fotograf isteyen gorevi oyuncu yuklemeden onaylayamaz", mark(panel, "dave", "g01"));
+await no("video isteyen gorevi oyuncu yuklemeden onaylayamaz", mark(panel, "dave", "g03"));
+await no("SARI kanitsiz gorevde story gorulmeden onaylanamaz", mark(panel, "dave", "g06"));
+await ok("SARI kanitsiz gorev story gorulunce onaylanir", mark(panel, "dave", "g06", { storyShared: true }));
+await no("baskasi adina yerinde onay", mark(panel, "erin", "g04", { reviewedBy: "adm" }));
+await no("yerinde onay 'bekliyor' olarak yazilamaz", mark(panel, "erin", "g04", { status: "pending" }));
+await no("oyuncu kendine yerinde onay yazamaz", setDoc(doc(mk("erin"), "users", "erin", "claims", "g04"), { status: "approved", createdAt: serverTimestamp(), media: "none", byStaff: true, reviewedAt: serverTimestamp(), reviewedBy: "erin" }));
+await no("var olan kaydin uzerine yerinde onay yazilamaz", mark(panel, "dave", "g04"));
+await ok("yonetici yerinde onayi kaldirir", deleteDoc(doc(panel, "users", "dave", "claims", "g04")));
+
+console.log("Bingo Kulesi");
+const av = { e: "🦊", c: 3, h: 1 };
+await ok("oyuncu kule kaydini acar (ad, ekip, avatar)", setDoc(doc(alice, "board", "alice"), { name: "Alice", team: "Pixel", avatar: av }));
+await ok("herkes kuleyi okur", getDocs(collection(bob, "board")));
+await no("girissiz kule okunamaz", getDocs(collection(anon, "board")));
+await ok("oyuncu avatarini degistirir", updateDoc(doc(alice, "board", "alice"), { avatar: { e: "🐼", c: 0, h: 0 } }));
+await no("oyuncu kendine bingo yazamaz", updateDoc(doc(alice, "board", "alice"), { lines: 5, approved: 25, lineTimes: [1], updatedAt: serverTimestamp() }));
+await no("oyuncu kaydi bingo ile acamaz", setDoc(doc(bob, "board", "bob"), { name: "Bob", lines: 3 }));
+await no("baskasinin kule kaydi", setDoc(doc(bob, "board", "alice"), { name: "Hack" }));
+await no("bozuk avatar", updateDoc(doc(alice, "board", "alice"), { avatar: { e: "x".repeat(40), c: 99, h: 0 } }));
+await ok("gorevli bingo sayisini yazar", updateDoc(doc(panel, "board", "alice"), { lines: 2, lineTimes: [1000, 2000], approved: 10, updatedAt: serverTimestamp() }));
+await no("gorevli avatari degistiremez", updateDoc(doc(panel, "board", "alice"), { avatar: { e: "💩", c: 0, h: 0 } }));
+await no("gecersiz bingo sayisi", updateDoc(doc(panel, "board", "alice"), { lines: 6, lineTimes: [], approved: 10, updatedAt: serverTimestamp() }));
+await ok("gorevli kaydi olmayan oyuncu icin kule kaydi acar", setDoc(doc(panel, "board", "bob"), { name: "Bob", team: "", lines: 0, lineTimes: [], approved: 1, updatedAt: serverTimestamp() }));
+await no("oyuncu baskasini silemez", deleteDoc(doc(alice, "board", "bob")));
+
+console.log("Geri alma");
+await no("onaylanmis gorevi geri alma", withdraw(alice, "alice", "g01"));
+await ok("reddedilen gorevi geri alma", withdraw(alice, "alice", "g02"));
+await ok("yeniden yukleme", submit(alice, "alice", "g02", { claim: { storyShared: true } }));
+await ok("videolu gorevi geri alma", withdraw(qr, "qr1", "g03"));
+await ok("geri alininca video silinir", deleteObject(sref(st("qr1"), "users/qr1/videos/g03")));
+
+console.log("Oyun kapali");
+await setDoc(doc(adm, "config", "settings"), { eventName: "GGJ", gameOpen: false, openAt: 0, closeAt: 0 });
+await no("kapaliyken yukleme", submit(bob, "bob", "g01"));
+await no("kapaliyken geri alma", withdraw(alice, "alice", "g02"));
+await setDoc(doc(adm, "config", "settings"), { eventName: "GGJ", gameOpen: true, openAt: 0, closeAt: Date.now() - 1000 });
+await no("sure dolunca yukleme", submit(bob, "bob", "g01"));
+await setDoc(doc(adm, "config", "settings"), { eventName: "GGJ", gameOpen: true, openAt: 0, closeAt: 0 });
+await ok("acilinca yukleme", submit(bob, "bob", "g01"));
+
+await env.cleanup();
+console.log(`\n${n} guvenlik testi gecti.`);
