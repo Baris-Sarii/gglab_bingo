@@ -186,20 +186,15 @@ service cloud.firestore {
     // Bingo Kulesi: herkese acik ilerleme (ad, ekip, avatar, bingo sayisi ve zamanlari).
     // Oyuncu yalnizca kendi ad/ekip/avatarini yazar; bingo sayisini yalnizca gorevli (onay sirasinda) yazar.
     function inRange(m, k, n) { return m[k] is int && m[k] >= 0 && m[k] < n; }
-    // Piksel avatar (v2): ten, sac modeli/rengi, goz, agiz, gozluk, aksesuar, tisort, arka plan
-    function pixelAvatarOk(a) {
-      return a.keys().hasOnly(['v', 's', 'hs', 'hc', 'e', 'm', 'g', 'h', 't', 'b']) && a.keys().hasAll(['v', 's', 'hs', 'hc', 'e', 'm', 'g', 'h', 't', 'b'])
-        && a.v == 2 && inRange(a, 's', 8) && inRange(a, 'hs', 12) && inRange(a, 'hc', 10) && inRange(a, 'e', 8)
-        && inRange(a, 'm', 8) && inRange(a, 'g', 8) && inRange(a, 'h', 11) && inRange(a, 't', 12) && inRange(a, 'b', 12);
-    }
-    // Eski emoji avatar (v1)
-    function legacyAvatarOk(a) {
-      return a.keys().hasOnly(['e', 'c', 'h'])
-        && a.e is string && a.e.size() >= 1 && a.e.size() <= 16 && inRange(a, 'c', 12) && inRange(a, 'h', 10);
-    }
+    // Avatar: karakter emojisi, arka plan (26), aksesuar (20), istege bagli cerceve (6) ve rozet (12).
+    // Sinirlar src/components/avatarData.js ile ayni olmali (birim testi denetler).
     function avatarOk(d) {
       return !d.keys().hasAny(['avatar']) || (d.avatar is map
-        && (d.avatar.get('v', 1) == 2 ? pixelAvatarOk(d.avatar) : legacyAvatarOk(d.avatar)));
+        && d.avatar.keys().hasAll(['e', 'c', 'h']) && d.avatar.keys().hasOnly(['e', 'c', 'h', 'f', 'r'])
+        && d.avatar.e is string && d.avatar.e.size() >= 1 && d.avatar.e.size() <= 16
+        && inRange(d.avatar, 'c', 26) && inRange(d.avatar, 'h', 20)
+        && (!d.avatar.keys().hasAny(['f']) || inRange(d.avatar, 'f', 6))
+        && (!d.avatar.keys().hasAny(['r']) || inRange(d.avatar, 'r', 12)));
     }
     function towerProfileOk(d) {
       return d.name is string && d.name.size() >= 2 && d.name.size() <= 80 && optStr(d, 'team', 60) && avatarOk(d);

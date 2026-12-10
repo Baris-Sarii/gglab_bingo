@@ -1,5 +1,5 @@
 // Saf oyun mantigi testleri: node test/unit.mjs
-import * as PX from "../src/components/pixelAvatar.js";
+import * as AV from "../src/components/avatarData.js";
 import assert from "node:assert/strict";
 import {
   bingoLines, findBingos, cardsToBingo, firstBingoAt, isGameOpen, score, pad4,
@@ -140,15 +140,14 @@ t("onay kuyrugu: bingo tamamlayan gonderi one cikar", () => {
   assert.equal(reviewPriority("s20", sq, {}), 0);
   assert.equal(reviewPriority("yok", sq, cl), 0);
 });
-t("piksel avatar: katmanlar 16 piksel, sinirlar kurallarla ayni", () => {
-  const px = PX;
-  for (const set of [px.HAIRS, px.EYES, px.MOUTHS, px.GLASSES, px.HATS]) {
-    for (const [, layer] of set) for (const row of Object.values(layer)) assert.equal(row.length, 16);
-  }
-  // firestore.rules.template pixelAvatarOk ile ayni olmali
-  assert.deepEqual(px.AV_LIMITS, { s: 8, hs: 12, hc: 10, e: 8, m: 8, g: 8, h: 11, t: 12, b: 12 });
-  const r = px.pixelRects({ s: 0, hs: 3, hc: 1, e: 2, m: 0, g: 1, h: 2, t: 0, b: 3 });
-  assert.ok(r.length > 20 && r.every((x) => x.x >= 0 && x.x + x.w <= 16 && x.y >= 0 && x.y < 16 && /^#[0-9a-f]{6}$/i.test(x.c)));
+t("avatar: sinirlar kurallarla ayni, eski avatarlar gecerli, rastgele hep gecerli", () => {
+  // firestore.rules.template avatarOk ile ayni olmali
+  assert.deepEqual(AV.AV_LIMITS, { c: 26, h: 20, f: 6, r: 12 });
+  assert.ok(AV.validAvatar({ e: "🦊", c: 11, h: 9 }));
+  assert.ok(!AV.validAvatar({ e: "🦊", c: 26, h: 0 }));
+  assert.ok(!AV.validAvatar({ e: "x", c: 0, h: 0 }));
+  for (let i = 0; i < 200; i++) assert.ok(AV.validAvatar(AV.randomAvatar()));
+  assert.equal(AV.AV_FACES.slice(0, 16).join(""), "🦊🐱🐼🐸🐙🦉🐧🦄🐲🤖👾👽🐵🐯🐨🦖");
 });
 console.log(`
 ${n} birim testi gecti.`);

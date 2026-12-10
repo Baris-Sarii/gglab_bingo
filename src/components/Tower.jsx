@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { rankTower, towerFloors } from "../logic";
 import { Avatar } from "./Avatar";
+
+// 3D kule ayri parca: yalnizca acilinca indirilir (2D kullanan telefonlar yavaslamasin)
+const Tower3D = lazy(() => import("./Tower3D"));
+const VIEW_KEY = "ggj-tower-view";
+const canGL = () => {
+  try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; }
+};
 
 // Herkese acik kule kayitlari (board koleksiyonu) + kat cikma olaylari (canli bildirim icin)
 export function useTower(uid) {
@@ -95,16 +102,29 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
     for (const e of withRank) m[Math.min(floors, Math.max(0, e.lines || 0))].push(e);
     return m;
   }, [withRank, floors]);
-  const full = () => {
+  const [gl] = useState(canGL);
+  const [view, setViewRaw] = useState(() => { try { return localStorage.getItem(VIEW_KEY) || "2d"; } catch { return "2d"; } });
+  const setView = (v) => { setViewRaw(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* */ } };
+  const [stage, setStage] = useState(false);
+  const show3d = gl && (view === "3d" || stage);
+  // Sahne modu: projeksiyon / buyuk TV icin tam ekran, 3D kule kendiliginden doner
+  const toggleStage = () => {
     const el = wrap.current;
     if (!el) return;
-    if (document.fullscreenElement) document.exitFullscreen?.(); else el.requestFullscreen?.();
+    if (stage) { if (document.fullscreenElement) document.exitFullscreen?.(); setStage(false); return; }
+    setStage(true);
+    el.requestFullscreen?.().catch(() => {});
   };
+  useEffect(() => {
+    const on = () => { if (!document.fullscreenElement) setStage(false); };
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
 
   if (!entries) return <div className="center pad"><div className="loader">KULE YÜKLENİYOR</div></div>;
 
   return (
-    <main className="tower-page" ref={wrap}>
+    <main className={`tower-page ${stage ? "stage" : ""} ${show3d ? "is3d" : ""}`} ref={wrap}>
       <div className="tower-head">
         <div>
           <p className="eyebrow">Canlı · {entries.length} oyuncu</p>
@@ -118,16 +138,30 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
           </div>
         )}
         {prizeLeft != null && <div className={`prize-left ${prizeLeft ? "" : "none"}`}><b>{prizeLeft}</b><small>{prizeLeft ? "ödül kaldı 🎁" : "ödüller bitti"}</small></div>}
-        <button className="link small" onClick={full}>⛶ Tam ekran</button>
+        <div className="tower-tools">
+          {gl && !stage && (
+            <div className="seg" role="group" aria-label="Kule görünümü">
+              <button type="button" className={view === "2d" ? "on" : ""} aria-pressed={view === "2d"} onClick={() => setView("2d")}>2D</button>
+              <button type="button" className={view === "3d" ? "on" : ""} aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
+            </div>
+          )}
+          <button type="button" className="link small" onClick={toggleStage}>{stage ? "✕ Sahne modundan çık" : "📺 Sahne modu"}</button>
+        </div>
       </div>
 
       <div className="tower-layout">
-        <section className="tower" aria-label="Kule">
-          <div className="tower-roof" aria-hidden="true">🏰</div>
-          {byFloor.map((people, n) => ({ people, n })).reverse().map(({ people, n }) => (
-            <Floor key={n} n={n} top={n === floors} people={people} meUid={uid} />
-          ))}
-        </section>
+        {show3d ? (
+          <Suspense fallback={<div className="tower3d loading"><div className="loader">3D KULE YÜKLENİYOR</div></div>}>
+            <Tower3D byFloor={byFloor} floors={floors} meUid={uid} auto={stage} onFail={() => setView("2d")} />
+          </Suspense>
+        ) : (
+          <section className="tower" aria-label="Kule">
+            <div className="tower-roof" aria-hidden="true">🏰</div>
+            {byFloor.map((people, n) => ({ people, n })).reverse().map(({ people, n }) => (
+              <Floor key={n} n={n} top={n === floors} people={people} meUid={uid} />
+            ))}
+          </section>
+        )}
 
         <aside className="ranking">
           <h3>Sıralama</h3>

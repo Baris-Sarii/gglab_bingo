@@ -101,6 +101,7 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
             <ul className="intro-list">
               <li>👀 Kimin hangi katta olduğunu herkes <b>canlı</b> görür.</li>
               <li>🥇 Aynı kattakiler arasında oraya <b>ilk çıkan</b> önde.</li>
+              <li>🧊 Kule sekmesinde <b>3D</b>'ye dokun: kuleyi parmağınla çevir, kendini bul.</li>
               <li>🎉 Biri bingo yapınca herkesin ekranında kutlama olur.</li>
             </ul>
           </div>

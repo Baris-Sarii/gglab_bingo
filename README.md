@@ -48,8 +48,10 @@ yayındaki sitede doğru adres çıkar.
 
 ## Tanıtım, avatar ve Bingo Kulesi
 
-- **İlk giriş:** QR'ı okutan ya da linki açan herkese 5 adımlık bir tanıtım açılır: hoş geldin, bingo kuralı (soldan sağa düz satır ve iki çapraz; dikey sütunlar sayılmaz, animasyonla gösterilir), görev türleri, kule, son adımda **piksel avatar oluşturma** (saç, saç rengi, ten, gözler, ağız, gözlük, aksesuar, tişört, arka plan; her seçenek küçük önizlemeyle, 🎲 rastgele) ve ad/ekip. Eski emoji avatarlar da görünmeye devam eder. Tanıtım tekrar açılabilir: giriş sayfasındaki "Nasıl oynanır?" ya da uygulamadaki **?** düğmesi.
-- **Bingo Kulesi (🏰 Kule sekmesi):** herkes açabilir. Onaylanan her bingo hattı avatarı bir kat yukarı taşır. Kule **Başlangıç + 5 kat**; 5. kat zirve (5. bingodan sonraki hatlar kat eklemez). Katlar ve sıralama **canlı** güncellenir, biri bingo yapınca herkesin ekranında **kutlama** çıkar (aşağıya bakın). "Tam ekran" ile büyük ekrana yansıtılabilir.
+- **İlk giriş:** QR'ı okutan ya da linki açan herkese 5 adımlık bir tanıtım açılır: hoş geldin, bingo kuralı (soldan sağa düz satır ve iki çapraz; dikey sütunlar sayılmaz, animasyonla gösterilir), görev türleri, kule, son adımda **avatar oluşturma** (48 karakter, 26 renk ve renk geçişi, 20 aksesuar, 6 çerçeve şekli, 12 rozet; 🎲 rastgele) ve ad/ekip. İlk sürümdeki avatarlar aynen geçerlidir. Tanıtım tekrar açılabilir: giriş sayfasındaki "Nasıl oynanır?" ya da uygulamadaki **?** düğmesi.
+- **Bingo Kulesi (🏰 Kule sekmesi):** herkes açabilir. Onaylanan her bingo hattı avatarı bir kat yukarı taşır. Kule **Başlangıç + 5 kat**; 5. kat zirve (5. bingodan sonraki hatlar kat eklemez). Katlar ve sıralama **canlı** güncellenir, biri bingo yapınca herkesin ekranında **kutlama** çıkar (aşağıya bakın). Kule **2D** (kat listesi) ya da **3D** gösterilebilir; seçim cihazda saklanır, varsayılan 2D.
+- **3D kule (kağıt bebek):** avatarlar kartondan kesilmiş figürler gibi katlarda durur, hep kameraya döner. Parmakla/fareyle çevrilir, iki parmakla yakınlaşılır; avatara dokununca ad, ekip ve sıra çıkar; **📍 Beni bul** kamerayı oyuncunun önüne getirir. Biri bingo yapınca avatarı bir üst kata zıplayarak çıkar. 3D kısmı yalnızca açılınca indirilir (~145 KB); 3D desteklemeyen cihazda düğme görünmez, hata olursa 2D'ye döner.
+- **📺 Sahne modu:** projeksiyon / büyük TV için. Kule sekmesinde düğmeye basınca tam ekran 3D kule kendiliğinden döner, yanında canlı sıralama durur; kutlamalar da bu ekranda görünür. Sahne bilgisayarında herhangi bir oyuncu ya da yönetim hesabıyla açılabilir.
 - **Sıralama:** önce hat (kat) sayısı; eşitlikte o kata **ilk ulaşan** önde (hattın son görevinin gönderilme saati). Oyun **bireyseldir**; ekip yalnızca ad altında bilgi olarak görünür, ekip sıralaması yoktur.
 - **Bingo kutlaması:** ilk bingo ve zirve (5. kat) için tam ekran "BİNGO!" (avatar, ad, konfeti, kısa ses, Android'de titreşim); 2.–4. bingolar için üstten kayan küçük şerit. Aynı anda birden fazla kişi onaylanırsa tek ekranda "N kişi bingo yaptı!" olarak toplanır. Oyuncunun kendi bingosunda "SEN BİNGO YAPTIN!" görünür. Ses tarayıcı kuralı gereği kullanıcı sayfaya bir kez dokunduktan sonra çalar; iPhone titreşimi desteklemez.
 - **Kutlamayı kapatma:** üst bardaki **🎉 Kutlama açık / 🔕 kapalı** düğmesi (her sekmede görünür) ve tanıtımın kule adımındaki anahtar. Kapatınca başkalarının kutlamaları gösterilmez; kendi bingon yine kutlanır. Tercih o cihazda saklanır.
@@ -215,7 +217,7 @@ Konsoldan: `__test.signIn("admin@example.com", "Admin")`, yönlendirmeli akış�
 
 ```bash
 npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (20 test)
-npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (158 test)
+npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (160 test)
 ```
 `npm run test:rules` kendi emülatörünü ayrı portlarda açar (`firebase.test.json`: 8180 / 9299); geliştirme emülatörü
 (`npm run emulators`) açıkken de çalışır ve onun verisine dokunmaz.

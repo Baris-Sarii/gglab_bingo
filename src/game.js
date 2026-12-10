@@ -411,12 +411,10 @@ export async function changeTeam(uid, team) {
 export async function saveTowerProfile(uid, { name, team, avatar }) {
   const data = { name: cleanName(name), team: cleanTeam(team) };
   if (avatar) {
-    // yalnizca bilinen alanlar, tam sayi olarak (kurallar araliklari ayrica denetler)
-    data.avatar = avatar.v === 2
-      ? Object.fromEntries(["v", "s", "hs", "hc", "e", "m", "g", "h", "t", "b"].map((k) => [k, avatar[k] | 0]))
-      : { e: String(avatar.e).slice(0, 16), c: avatar.c | 0, h: avatar.h | 0 };
+    data.avatar = { e: String(avatar.e).slice(0, 16), c: avatar.c | 0, h: avatar.h | 0, f: avatar.f | 0, r: avatar.r | 0 };
   }
-  await setDoc(doc(db, "board", uid), data, { merge: true });
+  // mergeFields: avatar haritasi eskisiyle birlestirilmez, tamamen degistirilir (eski alanlar kalmasin)
+  await setDoc(doc(db, "board", uid), data, { mergeFields: Object.keys(data) });
 }
 
 // Rol atama (yalnizca yoneticiler)

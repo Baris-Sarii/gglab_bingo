@@ -2,6 +2,7 @@
 // Kullanim: node scripts/simulate-70.mjs        (ekle / yenile)
 //           node scripts/simulate-70.mjs --sil  (sahte oyunculari kaldir)
 import { DEFAULT_TASKS } from "../src/tasks.js";
+import { AV_FACES as FACES } from "../src/components/avatarData.js";
 import { towerProgress, bingoLines } from "../src/logic.js";
 
 const PROJECT = "demo-ggj-bingo";
@@ -69,7 +70,7 @@ ids.forEach((id, i) => {
   const nm = `${pick(FIRST)} ${pick(LAST)}`;
   const team = teamOf[i];
   const r = (n) => Math.floor(rnd() * n);
-  const avatar = { v: 2, s: rnd() < 0.85 ? r(6) : 6 + r(2), hs: r(12), hc: r(10), e: r(8), m: r(8), g: rnd() < 0.55 ? 0 : r(8), h: rnd() < 0.4 ? 0 : r(11), t: r(12), b: r(12) };
+  const avatar = { e: FACES[r(FACES.length)], c: r(26), h: rnd() < 0.3 ? 0 : r(20), f: r(6), r: rnd() < 0.5 ? 0 : r(12) };
   // oyuncunun hizi: cogu orta, birkaci cok hizli
   const skill = rnd() ** 1.6;
   const doneCount = Math.round(4 + skill * 21);
