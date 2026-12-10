@@ -8,7 +8,8 @@ import Board from "./components/Board";
 const Admin = lazy(() => import("./components/Admin"));
 import { Logo, CutButton, Modal, ConfirmHost, askConfirm, JoinCard, TeamField, ConsentCheck } from "./components/ui";
 import Intro, { introSeen } from "./components/Intro";
-import Tower, { useTower, TowerToasts } from "./components/Tower";
+import Tower, { useTower } from "./components/Tower";
+import Celebration, { CelebrateToggle } from "./components/Celebration";
 import { usePrizes } from "./prizes";
 
 export const ROLE_LABEL = { owner: "Ana yönetici", admin: "Yönetici", reviewer: "Görevli" };
@@ -234,6 +235,7 @@ export default function App() {
           </div>
           <div className="hud-chip" title="Onaylı görev 100, bekleyen 50 puan"><span>SKOR</span><b>{String(score).padStart(4, "0")}</b></div>
           <div className="who">
+            <CelebrateToggle />
             {role ? <span className="tag st-role">{panel ? `Yönetim${panelName() ? " · " + panelName() : ""}` : ROLE_LABEL[role]}</span>
               : <button className="admin-entry" onClick={openAdmin} disabled={busy}>🔒 Yönetim</button>}
             {user.photoURL && <img src={user.photoURL} alt="" referrerPolicy="no-referrer" />}
@@ -265,7 +267,7 @@ export default function App() {
           : (tab === "admin" || panel) && staff ? <Suspense fallback={<div className="center pad"><div className="loader">PANEL YÜKLENİYOR</div></div>}><Admin settings={settings} role={role} panel={panel} prizes={prizes} /></Suspense>
           : <Board user={user} profile={profile} setProfile={setProfile} settings={settings} onScore={setScore} onLinked={() => setLinkTick((x) => x + 1)}
               tower={tower} onTower={() => setTab("tower")} prizes={prizes} />}
-        <TowerToasts events={tower.events} />
+        <Celebration events={tower.events} />
         {howto && <Intro settings={settings} play={false} onClose={() => setHowto(false)} />}
         <footer className="site-foot">
           <a href="https://gglabakdeniz.com" target="_blank" rel="noreferrer">GG Lab · Oyun ve Oyunlaştırma Topluluğu</a>

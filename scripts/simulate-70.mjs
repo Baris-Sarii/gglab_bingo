@@ -8,7 +8,6 @@ const PROJECT = "demo-ggj-bingo";
 const BASE = `http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents`;
 const H = { "content-type": "application/json", authorization: "Bearer owner" };
 const N = 70;
-const FACES = ["🦊", "🐱", "🐼", "🐸", "🐙", "🦉", "🐧", "🦄", "🐲", "🤖", "👾", "👽", "🐵", "🐯", "🐨", "🦖"];
 const FIRST = ["Ayşe", "Mehmet", "Zeynep", "Can", "Elif", "Emre", "Deniz", "Burak", "Selin", "Mert", "Ece", "Kaan", "Defne", "Arda", "İrem", "Onur", "Melis", "Yusuf", "Nazlı", "Ege", "Buse", "Tolga", "Damla", "Barış", "Ceren"];
 const LAST = ["Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Arslan", "Doğan", "Kılıç", "Aydın", "Öztürk", "Koç", "Kurt", "Aksoy", "Polat", "Erdem"];
 const TEAMS = ["Pixel Pirates", "Bug Hunters", "Null Pointers", "Kahve Motoru", "Render Ninjas", "Akdeniz Devs", "Lag Lords", "Sprite Club", "Byte Me", "Game Over", "Shader Sisters", "Antalya Arcade", "Low Poly", "Jam Hamsters", "Ctrl Z", "Frame Drop", "Boss Fight", "Respawn"];
@@ -69,7 +68,8 @@ let floors = Array(8).fill(0);
 ids.forEach((id, i) => {
   const nm = `${pick(FIRST)} ${pick(LAST)}`;
   const team = teamOf[i];
-  const avatar = { e: pick(FACES), c: Math.floor(rnd() * 12), h: Math.floor(rnd() * 10) };
+  const r = (n) => Math.floor(rnd() * n);
+  const avatar = { v: 2, s: rnd() < 0.85 ? r(6) : 6 + r(2), hs: r(12), hc: r(10), e: r(8), m: r(8), g: rnd() < 0.55 ? 0 : r(8), h: rnd() < 0.4 ? 0 : r(11), t: r(12), b: r(12) };
   // oyuncunun hizi: cogu orta, birkaci cok hizli
   const skill = rnd() ** 1.6;
   const doneCount = Math.round(4 + skill * 21);

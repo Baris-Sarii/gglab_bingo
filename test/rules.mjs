@@ -209,6 +209,12 @@ await no("oyuncu kendine bingo yazamaz", updateDoc(doc(alice, "board", "alice"),
 await no("oyuncu kaydi bingo ile acamaz", setDoc(doc(bob, "board", "bob"), { name: "Bob", lines: 3 }));
 await no("baskasinin kule kaydi", setDoc(doc(bob, "board", "alice"), { name: "Hack" }));
 await no("bozuk avatar", updateDoc(doc(alice, "board", "alice"), { avatar: { e: "x".repeat(40), c: 99, h: 0 } }));
+const px = { v: 2, s: 1, hs: 3, hc: 2, e: 4, m: 0, g: 1, h: 2, t: 5, b: 7 };
+await ok("piksel avatar kaydedilir", updateDoc(doc(alice, "board", "alice"), { avatar: px }));
+await no("piksel avatar aralik disi (sac modeli)", updateDoc(doc(alice, "board", "alice"), { avatar: { ...px, hs: 12 } }));
+await no("piksel avatar eksik alan", updateDoc(doc(alice, "board", "alice"), { avatar: { v: 2, s: 1 } }));
+await no("piksel avatar fazladan alan", updateDoc(doc(alice, "board", "alice"), { avatar: { ...px, x: 1 } }));
+await no("piksel avatar sayi yerine yazi", updateDoc(doc(alice, "board", "alice"), { avatar: { ...px, e: "🦊" } }));
 await ok("gorevli bingo sayisini yazar", updateDoc(doc(panel, "board", "alice"), { lines: 2, lineTimes: [1000, 2000], approved: 10, updatedAt: serverTimestamp() }));
 await no("gorevli avatari degistiremez", updateDoc(doc(panel, "board", "alice"), { avatar: { e: "💩", c: 0, h: 0 } }));
 await no("gecersiz bingo sayisi", updateDoc(doc(panel, "board", "alice"), { lines: 6, lineTimes: [], approved: 10, updatedAt: serverTimestamp() }));

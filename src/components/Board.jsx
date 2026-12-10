@@ -122,7 +122,8 @@ export default function Board({ user, profile, setProfile, settings, onScore, on
   useEffect(() => {
     if (squares === null) return;
     const cur = { b: bingos.length, v: verified.length };
-    if (prev.current && (cur.b > prev.current.b || cur.v > prev.current.v)) setConfetti((c) => c + 1);
+    // gonderilen hat tamamlaninca kucuk konfeti; onaylanan bingonun buyuk kutlamasi Celebration'da
+    if (prev.current && cur.b > prev.current.b) setConfetti((c) => c + 1);
     prev.current = cur;
   }, [bingos.length, verified.length, squares]);
 

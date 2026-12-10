@@ -21,7 +21,7 @@ export function useTower(uid) {
           const was = before.get(e.uid) ?? 0;
           if ((e.lines || 0) > was) ev.push({ id: `${e.uid}-${e.lines}-${Date.now()}`, uid: e.uid, name: e.name, avatar: e.avatar, lines: e.lines, me: e.uid === uid });
         }
-        if (ev.length) setEvents((x) => [...x, ...ev].slice(-4));
+        if (ev.length) setEvents((x) => [...x, ...ev].slice(-12));
       }
       prev.current = new Map(list.map((e) => [e.uid, e.lines || 0]));
       setEntries(list);
@@ -95,17 +95,6 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
     for (const e of withRank) m[Math.min(floors, Math.max(0, e.lines || 0))].push(e);
     return m;
   }, [withRank, floors]);
-  const teams = useMemo(() => {
-    const m = new Map();
-    for (const e of withRank) {
-      const k = (e.team || "").trim();
-      if (!k) continue;
-      const t = m.get(k.toLocaleLowerCase("tr")) || { name: k, lines: 0, n: 0, last: 0 };
-      t.lines += e.lines || 0; t.n += 1; t.last = Math.max(t.last, e.lines ? e.lineTimes?.[e.lines - 1] || 0 : 0);
-      m.set(k.toLocaleLowerCase("tr"), t);
-    }
-    return [...m.values()].sort((a, b) => b.lines - a.lines || (a.last || Infinity) - (b.last || Infinity) || a.name.localeCompare(b.name, "tr"));
-  }, [withRank]);
   const full = () => {
     const el = wrap.current;
     if (!el) return;
@@ -153,20 +142,6 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
               </li>
             ))}
           </ol>
-          {teams.length > 0 && (
-            <>
-              <h3>Ekipler</h3>
-              <ol className="rank-list teams">
-                {teams.slice(0, 12).map((t, i) => (
-                  <li key={t.name}>
-                    <span className="rk">{t.lines && i < 3 ? medal[i] : i + 1}</span>
-                    <span className="rn"><b className="nocase">{t.name}</b><small>{t.n} kişi</small></span>
-                    <span className="rl"><b>{t.lines}</b><small>bingo</small></span>
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
         </aside>
       </div>
     </main>

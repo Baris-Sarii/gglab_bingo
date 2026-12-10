@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CelebrateSwitch } from "./Celebration";
 import { WinCondition, TeamField, ConsentCheck, Modal, CutButton } from "./ui";
 import { Avatar, AvatarPicker, randomAvatar } from "./Avatar";
 
@@ -100,9 +101,10 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
             <ul className="intro-list">
               <li>👀 Kimin hangi katta olduğunu herkes <b>canlı</b> görür.</li>
               <li>🥇 Aynı kattakiler arasında oraya <b>ilk çıkan</b> önde.</li>
-              <li>🏆 Zirvedekiler ödülü kapar!</li>
+              <li>🎉 Biri bingo yapınca herkesin ekranında kutlama olur.</li>
             </ul>
           </div>
+          <CelebrateSwitch />
         </div>
       ),
     },
@@ -117,8 +119,8 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
             <label className="field"><span>Adın soyadın</span>
               <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <TeamField settings={settings} value={team} onChange={setTeam} />
-            <ConsentCheck settings={settings} checked={consent} onChange={setConsent} />
           </div>
+          <ConsentCheck settings={settings} checked={consent} onChange={setConsent} />
           {error && <p className="error">{error}</p>}
         </form>
       ),

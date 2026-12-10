@@ -410,7 +410,12 @@ export async function changeTeam(uid, team) {
 // Oyuncu: kendi kule kaydi (ad, ekip, avatar)
 export async function saveTowerProfile(uid, { name, team, avatar }) {
   const data = { name: cleanName(name), team: cleanTeam(team) };
-  if (avatar) data.avatar = { e: String(avatar.e).slice(0, 16), c: avatar.c | 0, h: avatar.h | 0 };
+  if (avatar) {
+    // yalnizca bilinen alanlar, tam sayi olarak (kurallar araliklari ayrica denetler)
+    data.avatar = avatar.v === 2
+      ? Object.fromEntries(["v", "s", "hs", "hc", "e", "m", "g", "h", "t", "b"].map((k) => [k, avatar[k] | 0]))
+      : { e: String(avatar.e).slice(0, 16), c: avatar.c | 0, h: avatar.h | 0 };
+  }
   await setDoc(doc(db, "board", uid), data, { merge: true });
 }
 

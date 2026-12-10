@@ -185,12 +185,21 @@ service cloud.firestore {
 
     // Bingo Kulesi: herkese acik ilerleme (ad, ekip, avatar, bingo sayisi ve zamanlari).
     // Oyuncu yalnizca kendi ad/ekip/avatarini yazar; bingo sayisini yalnizca gorevli (onay sirasinda) yazar.
+    function inRange(m, k, n) { return m[k] is int && m[k] >= 0 && m[k] < n; }
+    // Piksel avatar (v2): ten, sac modeli/rengi, goz, agiz, gozluk, aksesuar, tisort, arka plan
+    function pixelAvatarOk(a) {
+      return a.keys().hasOnly(['v', 's', 'hs', 'hc', 'e', 'm', 'g', 'h', 't', 'b']) && a.keys().hasAll(['v', 's', 'hs', 'hc', 'e', 'm', 'g', 'h', 't', 'b'])
+        && a.v == 2 && inRange(a, 's', 8) && inRange(a, 'hs', 12) && inRange(a, 'hc', 10) && inRange(a, 'e', 8)
+        && inRange(a, 'm', 8) && inRange(a, 'g', 8) && inRange(a, 'h', 11) && inRange(a, 't', 12) && inRange(a, 'b', 12);
+    }
+    // Eski emoji avatar (v1)
+    function legacyAvatarOk(a) {
+      return a.keys().hasOnly(['e', 'c', 'h'])
+        && a.e is string && a.e.size() >= 1 && a.e.size() <= 16 && inRange(a, 'c', 12) && inRange(a, 'h', 10);
+    }
     function avatarOk(d) {
       return !d.keys().hasAny(['avatar']) || (d.avatar is map
-        && d.avatar.keys().hasOnly(['e', 'c', 'h'])
-        && d.avatar.e is string && d.avatar.e.size() >= 1 && d.avatar.e.size() <= 16
-        && d.avatar.c is int && d.avatar.c >= 0 && d.avatar.c < 12
-        && d.avatar.h is int && d.avatar.h >= 0 && d.avatar.h < 10);
+        && (d.avatar.get('v', 1) == 2 ? pixelAvatarOk(d.avatar) : legacyAvatarOk(d.avatar)));
     }
     function towerProfileOk(d) {
       return d.name is string && d.name.size() >= 2 && d.name.size() <= 80 && optStr(d, 'team', 60) && avatarOk(d);
