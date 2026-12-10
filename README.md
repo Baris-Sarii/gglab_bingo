@@ -193,6 +193,12 @@ hesabı silip aynı e-postayla yeniden ekleyin.
 
 ## Yerelde çalıştırma (emülatör)
 
+**Tek tıkla (Windows):** proje klasöründeki **`BINGO-BASLAT.cmd`** dosyasına çift tıklayın (masaüstündeki "Akdeniz GGJ Bingo" kısayolu da bunu açar).
+Veritabanı emülatörünü ve siteyi küçültülmüş iki pencerede başlatır, görevleri ve yönetim hesabını yükler, tarayıcıda
+`http://localhost:5173` adresini açar. Zaten açıksa yalnızca tarayıcıyı açar. Kapatmak için **`BINGO-DURDUR.cmd`**.
+Emülatör kapanınca deneme verileri silinir; her açılış temiz bir kartla başlar.
+
+
 ```bash
 npm run emulators          # 1. terminal: Auth + Firestore + Storage emülatörü
 npm run dev:emulator       # 2. terminal: yönetim hesabını ve 25 görevlik kartı hazırlar, http://localhost:5173
