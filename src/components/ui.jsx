@@ -223,20 +223,20 @@ export function WinCondition({ columns = false, compact = false }) {
 
 // Ekip alani: yonetim ekip listesi girdiyse listeden secilir (dolu ekipler kapali), yoksa serbest yazilir.
 // counts: { "ekip adi (kucuk harf)": kisi } — yalnizca giris yapilmisken bilinir.
-export function TeamField({ settings, value, onChange, counts = null, current = "" }) {
+export function TeamField({ settings, value, onChange, counts = null, current = "", required = false, bad = false }) {
   const teams = settings?.teams || [];
   const max = settings?.teamMax || 5;
   if (!teams.length) {
     return (
-      <label className="field"><span>Ekibin <em>(isteğe bağlı)</em></span>
-        <input maxLength={60} placeholder="Örn. Pixel Pirates" value={value} onChange={(e) => onChange(e.target.value)} /></label>
+      <label className={`field ${bad ? "bad" : ""}`}><span>Ekibin / takım adın {required ? <b className="req">*</b> : <em>(isteğe bağlı)</em>}</span>
+        <input required={required} maxLength={60} placeholder="Örn. Pixel Pirates" value={value} onChange={(e) => onChange(e.target.value)} /></label>
     );
   }
   const key = (t) => String(t || "").toLocaleLowerCase("tr");
   return (
-    <label className="field"><span>Ekibin <em>(en fazla {max} kişi)</em></span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">— Ekibim yok / sonra seçerim —</option>
+    <label className={`field ${bad ? "bad" : ""}`}><span>Ekibin {required && <b className="req">*</b>} <em>(en fazla {max} kişi)</em></span>
+      <select required={required} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{required ? "— Ekibini seç —" : "— Ekibim yok / sonra seçerim —"}</option>
         {teams.map((t) => {
           const n = counts ? (counts[key(t)] || 0) - (key(t) === key(current) ? 1 : 0) : null;
           const full = n != null && n >= max;
@@ -245,6 +245,34 @@ export function TeamField({ settings, value, onChange, counts = null, current = 
       </select>
     </label>
   );
+}
+
+// Oyuncu kimligi: ad, soyad, takma ad ve ekip (hepsi zorunlu). value: {firstName,lastName,nick,team}
+// showErr: bos alanlar kirmizi isaretlenir (oyuncu gondermeye calisinca)
+export function PersonFields({ value, onChange, settings, counts = null, current = "", showErr = false }) {
+  const set = (k) => (e) => onChange({ ...value, [k]: typeof e === "string" ? e : e.target.value });
+  const bad = (k, min = 1) => showErr && String(value[k] || "").trim().length < min;
+  return (
+    <div className="person">
+      <div className="two">
+        <label className={`field ${bad("firstName") ? "bad" : ""}`}><span>Adın <b className="req">*</b></span>
+          <input required maxLength={40} autoComplete="given-name" placeholder="Örn. Ayşe" value={value.firstName} onChange={set("firstName")} /></label>
+        <label className={`field ${bad("lastName") ? "bad" : ""}`}><span>Soyadın <b className="req">*</b></span>
+          <input required maxLength={40} autoComplete="family-name" placeholder="Örn. Yılmaz" value={value.lastName} onChange={set("lastName")} /></label>
+      </div>
+      <div className="two">
+        <label className={`field ${bad("nick", 2) ? "bad" : ""}`}><span>Takma adın <b className="req">*</b> <em>(kulede herkes bunu görür)</em></span>
+          <input required minLength={2} maxLength={24} autoComplete="nickname" placeholder="Örn. PixelAyşe" value={value.nick} onChange={set("nick")} /></label>
+        <TeamField settings={settings} value={value.team} onChange={set("team")} counts={counts} current={current} required bad={bad("team")} />
+      </div>
+      <small className="muted">Ad ve soyadını yalnızca görevliler görür (ödül teslimi için).</small>
+    </div>
+  );
+}
+// Eksik alanlarin okunur listesi (gonder dugmesinin altinda gosterilir)
+export function MissingNote({ items, verb = "Göndermek" }) {
+  if (!items?.length) return null;
+  return <p className="missing-note">{verb} için eksik: <b>{items.join(", ")}</b></p>;
 }
 
 // KVKK aydinlatma metni (kisa, etkinlige ozel). Metni organizasyon kendi hukuki metniyle degistirebilir.

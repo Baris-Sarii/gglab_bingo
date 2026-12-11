@@ -135,7 +135,7 @@ function ReviewQueue({ claims, pendingSorted, userMap, sqMap, onOpen }) {
               {hasThumb(c) ? <Thumb uid={c.uid} sq={c.sq} stamp={msOf(c)} className="qimg" />
                 : <span className="qimg qicon">{MEDIA_ICON[c.media || "photo"]}</span>}
               <span className="qbody">
-                <b>{userMap[c.uid]?.name || "?"}{userMap[c.uid]?.team && <em className="team"> · {userMap[c.uid].team}</em>}</b>
+                <b>{userMap[c.uid]?.name || "?"}{userMap[c.uid]?.nick && <em className="team"> “{userMap[c.uid].nick}”</em>}{userMap[c.uid]?.team && <em className="team"> · {userMap[c.uid].team}</em>}</b>
                 <span>{String(s.index + 1).padStart(2, "0")} · {s.icon} {s.title}</span>
                 <small>{fmtTime(msOf(c))}{s.story && " · IG"}{c.videoUrl && " · ▶"}{c.status !== "pending" && c.reviewerName && ` · ${c.reviewerName}`}</small>
               </span>
@@ -189,7 +189,7 @@ function ReviewModal({ claim, user, square, next, onClose, prio = 0 }) {
           {claim.status === "pending" && prio > 0 && <p className="prio-note">{prio === 2 ? "🏆 Onaylarsan bu oyuncu İLK bingosunu yapar." : "⚡ Onaylarsan bu oyuncu bir bingo daha yapar."}</p>}
           <p className="task-text">{square.text}</p>
           <dl className="meta">
-            <dt>Oyuncu</dt><dd>{user?.name || "?"} <small className="muted">{user?.team || user?.email}</small></dd>
+            <dt>Oyuncu</dt><dd>{user?.name || "?"}{user?.nick && ` “${user.nick}”`} <small className="muted">{user?.team || user?.email}</small></dd>
             <dt>{claim.byStaff ? "İşaretlenme" : "Yüklenme"}</dt><dd>{fmtTime(msOf(claim))}{claim.byStaff && <small className="muted block">Oyuncu göndermedi; görevli yerinde görüp onayladı.</small>}</dd>
             <dt>Durum</dt><dd><StatusTag status={claim.status} />
               {claim.status !== "pending" && claim.reviewerName && <small className="muted block">{claim.reviewerName} · {fmtTime(claim.reviewedAt?.toMillis?.())}</small>}</dd>
@@ -223,11 +223,11 @@ function ReviewModal({ claim, user, square, next, onClose, prio = 0 }) {
 function Players({ rows, squares, byUser, opts, onOpen }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(null);
-  const shown = rows.filter((r) => !q || `${r.name} ${r.team} ${r.email} ${r.instagram}`.toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")));
+  const shown = rows.filter((r) => !q || `${r.name} ${r.nick || ""} ${r.team} ${r.email} ${r.instagram}`.toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")));
 
   const csv = () => {
-    const data = [["Sıra", "Ad", "Ekip", "E-posta", "Instagram", "Onaylı", "Bekleyen", "Red", "Bingo (yüklenen)", "Bingo (onaylı)"],
-      ...rows.map((r, i) => [i + 1, r.name, r.team || "", r.email || "", r.instagram ? `@${r.instagram}` : "", r.approved, r.pending, r.rejected,
+    const data = [["Sıra", "Ad Soyad", "Takma ad", "Ekip", "E-posta", "Instagram", "Onaylı", "Bekleyen", "Red", "Bingo (yüklenen)", "Bingo (onaylı)"],
+      ...rows.map((r, i) => [i + 1, r.name, r.nick || "", r.team || "", r.email || "", r.instagram ? `@${r.instagram}` : "", r.approved, r.pending, r.rejected,
         r.bingoAt ? new Date(r.bingoAt).toLocaleString("tr-TR") : "", r.verifiedAt ? new Date(r.verifiedAt).toLocaleString("tr-TR") : ""])];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([toCsv(data)], { type: "text/csv;charset=utf-8" }));
@@ -238,7 +238,7 @@ function Players({ rows, squares, byUser, opts, onOpen }) {
   return (
     <section>
       <div className="filters">
-        <input className="search" placeholder="Ara: ad, ekip, instagram" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" placeholder="Ara: ad, takma ad, ekip, instagram" value={q} onChange={(e) => setQ(e.target.value)} />
         <button onClick={csv}>CSV indir</button>
       </div>
       <p className="muted small">{rows.length} oyuncu · Sıralama: onaylı bingo zamanı, sonra yüklenen bingo zamanı, sonra onaylı görev sayısı.</p>
@@ -249,7 +249,7 @@ function Players({ rows, squares, byUser, opts, onOpen }) {
             {shown.map((r) => (
               <tr key={r.uid} className={sel === r.uid ? "sel" : ""}>
                 <td>{rows.indexOf(r) + 1}</td>
-                <td><button className="link" onClick={() => setSel(sel === r.uid ? null : r.uid)}>{r.name}</button>
+                <td><button className="link" onClick={() => setSel(sel === r.uid ? null : r.uid)}>{r.name}</button>{r.nick && <small className="muted"> “{r.nick}”</small>}
                   <small className="muted block">{[r.team, r.instagram && `@${r.instagram}`].filter(Boolean).join(" · ") || (r.email ? "Google'a bağlı" : "Bu cihazda")}</small></td>
                 <td className="ok">{r.approved}</td><td className="wait">{r.pending}</td><td className="bad">{r.rejected}</td>
                 <td>{fmtTime(r.bingoAt)}</td>
@@ -697,7 +697,7 @@ function NotSubmitted({ user, square, onClose }) {
       <h2 className="task-title">{square.icon} {square.title}</h2>
       <p className="task-text">{square.text}</p>
       <dl className="meta">
-        <dt>Oyuncu</dt><dd>{user?.name || "?"} <small className="muted">{user?.team}</small></dd>
+        <dt>Oyuncu</dt><dd>{user?.name || "?"}{user?.nick && ` “${user.nick}”`} <small className="muted">{user?.team}</small></dd>
         <dt>Durum</dt><dd>Henüz gönderilmedi</dd>
       </dl>
       {kind === "none" ? (

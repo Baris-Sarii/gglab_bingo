@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, configured, isPanelUser } from "./firebase";
-import { ensureUser, getRole, googleLogin, finishRedirect, adminLogin, panelName, takeTeamNotice } from "./game";
+import { ensureUser, getRole, googleLogin, finishRedirect, adminLogin, panelName, takeTeamNotice, profileComplete } from "./game";
 import { useSettings } from "./settings";
 import Board from "./components/Board";
 // Yonetim paneli ayri parcada: oyuncular indirmez
@@ -214,15 +214,18 @@ export default function App() {
         {error && <p className="error">{error}</p>}
         {notice && <p className="toast inline ok-note" onClick={() => setNotice("")}>{notice}</p>}
         {redirErr && <p className="error" onClick={() => setRedirErr("")}>{redirErr}</p>}
-        {needName || (tab === "board" && profile?.staffOnly) ? (
+        {needName || (tab === "board" && profile?.staffOnly) || (profile && !profile.staffOnly && !panel && profile.name !== "Yönetim" && !profileComplete(profile)) ? (
           <div className="panel narrow center-panel join-panel">
             <p className="eyebrow">Hoş geldin{user.displayName ? `, ${user.displayName.split(" ")[0]}` : ""}!</p>
-            <h2>Kartını aç</h2>
-            <p className="muted">Avatarını seç, adını ve ekibini yaz. Kulede ve kazananlar listesinde bunlar görünecek.</p>
-            <JoinForm settings={settings} initialName={user.displayName || ""} busy={busy} error={error} onStart={async (name, team, avatar) => {
+            <h2>{profile && !profile.staffOnly ? "Bilgilerini tamamla" : "Kartını aç"}</h2>
+            <p className="muted">{profile && !profile.staffOnly
+              ? "Oynamaya devam etmek için ad, soyad, takma ad ve ekip bilgilerini doldur."
+              : "Avatarını seç; adını, soyadını, takma adını ve ekibini yaz. Kulede takma adın ve ekibin görünecek."}</p>
+            <JoinForm settings={settings} initialName={user.displayName || ""} initial={profile?.staffOnly ? null : profile} initialAvatar={tower.me?.avatar}
+              needConsent={!profile || !!profile.staffOnly} busy={busy} error={error} onStart={async (data) => {
               setBusy(true); setError("");
               try {
-                const p = await ensureUser(user, { name, team, avatar });
+                const p = await ensureUser(user, data);
                 if (p) { setProfile(p); setNeedName(false); const tn = takeTeamNotice(); if (tn) setNotice(tn); }
               } catch (e) { setError(e.message); }
               setBusy(false);

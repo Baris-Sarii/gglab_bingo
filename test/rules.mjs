@@ -41,7 +41,9 @@ const anonCtx = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_pro
 const alice = mk("alice"), bob = mk("bob"), adm = mk("adm", "Admin@Example.com");
 const anon = env.unauthenticatedContext().firestore();
 const img = (size) => Bytes.fromUint8Array(new Uint8Array(size));
-const user = (db, uid, extra = {}) => setDoc(doc(db, "users", uid), { name: uid, email: uid + "@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp(), ...extra });
+// Zorunlu kimlik alanlari: ad, soyad, takma ad, ekip
+const P = { firstName: "Ad", lastName: "Soyad", nick: "Nick", team: "Ekip" };
+const user = (db, uid, extra = {}) => setDoc(doc(db, "users", uid), { ...P, name: uid + " soyad", email: uid + "@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp(), ...extra });
 const submit = (db, uid, sq, { claim = {}, full = 1000, thumb = 500, skipProof = false, skipThumb = false } = {}) => {
   const b = writeBatch(db);
   b.set(doc(db, "users", uid, "claims", sq), { status: "pending", createdAt: serverTimestamp(), media: "photo", thumb: !skipThumb, videoUrl: "", note: "", storyShared: false, ...claim });
@@ -61,14 +63,26 @@ await ok("bob profili", user(bob, "bob"));
 await no("baskasi adina profil", user(alice, "mallory"));
 await no("sahte e-posta ile profil", setDoc(doc(mk("eve"), "users", "eve"), { name: "e", email: "admin@example.com", createdAt: serverTimestamp() }));
 const qr = mk("qr1");
-await ok("Google ile profil (ad + ekip + KVKK onayi)", setDoc(doc(qr, "users", "qr1"), { name: "Deniz", team: "Pixel", email: "qr1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
-await no("KVKK onayi olmadan profil", setDoc(doc(mk("qr4"), "users", "qr4"), { name: "Ece Su", team: "", email: "qr4@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp() }));
-await no("Google'siz (anonim) profil acilamaz", setDoc(doc(anonCtx("an1"), "users", "an1"), { name: "Anon Oyuncu", team: "", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await ok("Google ile profil (ad + ekip + KVKK onayi)", setDoc(doc(qr, "users", "qr1"), { ...P, name: "Deniz Kaya", team: "Pixel", email: "qr1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("KVKK onayi olmadan profil", setDoc(doc(mk("qr4"), "users", "qr4"), { ...P, name: "Ece Su", email: "qr4@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp() }));
+await no("Google'siz (anonim) profil acilamaz", setDoc(doc(anonCtx("an1"), "users", "an1"), { ...P, name: "Anon Oyuncu", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
 await no("Google'siz (anonim) gorev yukleyemez", submit(anonCtx("an1"), "an1", "g01"));
 await no("Google'siz (anonim) kuleye kayit acamaz", setDoc(doc(anonCtx("an1"), "board", "an1"), { name: "Anon Oyuncu", team: "" }));
-await no("e-postasi dogrulanmamis Google hesabi yazamaz", setDoc(doc(env.authenticatedContext("uv1", { email: "uv1@x.com", email_verified: false, firebase: { sign_in_provider: "google.com" } }).firestore(), "users", "uv1"), { name: "Uv Bir", team: "", email: "uv1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
-await no("e-posta uyduramaz", setDoc(doc(mk("qr2"), "users", "qr2"), { name: "X Y", email: "admin@example.com", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
-await no("tek harfli ad", setDoc(doc(mk("qr3"), "users", "qr3"), { name: "X", email: "qr3@x.com", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("e-postasi dogrulanmamis Google hesabi yazamaz", setDoc(doc(env.authenticatedContext("uv1", { email: "uv1@x.com", email_verified: false, firebase: { sign_in_provider: "google.com" } }).firestore(), "users", "uv1"), { ...P, name: "Uv Bir", email: "uv1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("e-posta uyduramaz", setDoc(doc(mk("qr2"), "users", "qr2"), { ...P, name: "X Y", email: "admin@example.com", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("tek harfli ad", setDoc(doc(mk("qr3"), "users", "qr3"), { ...P, name: "X", email: "qr3@x.com", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+const base = (uid, extra) => ({ ...P, name: "Ece Su", email: uid + "@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp(), ...extra });
+await no("soyadsiz profil", setDoc(doc(mk("pf1"), "users", "pf1"), base("pf1", { lastName: "" })));
+await no("adsiz profil", setDoc(doc(mk("pf1"), "users", "pf1"), base("pf1", { firstName: "" })));
+await no("takma adsiz profil", setDoc(doc(mk("pf1"), "users", "pf1"), base("pf1", { nick: "" })));
+await no("tek harfli takma ad", setDoc(doc(mk("pf1"), "users", "pf1"), base("pf1", { nick: "Q" })));
+await no("ekipsiz profil", setDoc(doc(mk("pf1"), "users", "pf1"), base("pf1", { team: "" })));
+await no("kimlik alanlari hic yok (eski bicim)", setDoc(doc(mk("pf1"), "users", "pf1"), { name: "Ece Su", team: "X", email: "pf1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("cok uzun takma ad", setDoc(doc(mk("pf1"), "users", "pf1"), base("pf1", { nick: "x".repeat(25) })));
+await ok("ad + soyad + takma ad + ekip ile profil", setDoc(doc(mk("pf1"), "users", "pf1"), base("pf1")));
+await no("takma ad sonradan silinemez", updateDoc(doc(mk("pf1"), "users", "pf1"), { nick: "" }));
+await no("ekip sonradan bosaltilamaz", updateDoc(doc(mk("pf1"), "users", "pf1"), { team: "" }));
+await ok("takma ad ve ekip degistirme", updateDoc(doc(mk("pf1"), "users", "pf1"), { nick: "Yeni Nick", team: "Diger" }));
 await ok("oyuncu gorev yukler", submit(qr, "qr1", "g01"));
 await no("oyuncu baskasinin fotografini okuyamaz", getDoc(doc(qr, "users", "alice", "proofs", "g01")));
 await no("oyuncu rol listesini okuyamaz", getDocs(collection(qr, "staff")));
@@ -81,6 +95,15 @@ await no("baskasinin profilini okuma", getDoc(doc(bob, "users", "alice")));
 await no("oyuncu kullanici listesi", getDocs(collection(alice, "users")));
 
 console.log("Gorev yukleme");
+// Eski bicim (kimlik alanlari eksik) profil: tamamlamadan gorev gonderemez
+await env.withSecurityRulesDisabled(async (c) => {
+  await setDoc(doc(c.firestore(), "users", "old1"), { name: "Eski Oyuncu", team: "", email: "old1@x.com", photoURL: "", instagram: "", createdAt: new Date(), consentAt: new Date() });
+});
+const old1 = mk("old1");
+await no("profili eksik oyuncu gorev gonderemez", submit(old1, "old1", "g01"));
+await no("eksik profil yarim tamamlanamaz (yalniz takma ad)", updateDoc(doc(old1, "users", "old1"), { nick: "Eski" }));
+await ok("eksik profil tamamlanir", updateDoc(doc(old1, "users", "old1"), { firstName: "Eski", lastName: "Oyuncu", nick: "Eski", team: "Pixel" }));
+await ok("tamamlaninca gorev gonderir", submit(old1, "old1", "g01"));
 await ok("fotografli gorev", submit(alice, "alice", "g01"));
 await no("ayni gorevi tekrar", submit(alice, "alice", "g01"));
 await no("fotograf isteyen gorev fotografsiz", submit(alice, "alice", "g05", { skipProof: true }));
@@ -93,6 +116,7 @@ await no("olmayan gorev", submit(alice, "alice", "zz99"));
 await no("fazladan alan", submit(alice, "alice", "g05", { claim: { score: 999 } }));
 await no("turu belirtilmemis gorev fotograf ister", submit(alice, "alice", "g07", { skipProof: true, skipThumb: true, claim: { media: "none" } }));
 await no("SARI gorev story onaysiz", submit(alice, "alice", "g02"));
+await no("SARI gorev Instagram adi olmadan (story onayli olsa da)", submit(bob, "bob", "g02", { claim: { storyShared: true } }));
 await ok("SARI gorev story onayli", submit(alice, "alice", "g02", { claim: { storyShared: true } }));
 await no("baskasi adina yukleme", submit(alice, "bob", "g01"));
 await no("fotografi sonradan degistirme", setDoc(doc(alice, "users", "alice", "proofs", "g01"), { img: img(10), type: "image/jpeg" }));
@@ -250,9 +274,9 @@ await no("gecersiz ekip siniri", setDoc(doc(panel, "config", "settings"), { even
 await no("ekip listesi liste olmali", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, teams: "Pixel" }));
 await setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, openAt: 0, closeAt: 0 });
 const kv = mk("kvkk1");
-await ok("onay zamaniyla profil", setDoc(doc(kv, "users", "kvkk1"), { name: "Kvkk", team: "", email: "kvkk1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await ok("onay zamaniyla profil", setDoc(doc(kv, "users", "kvkk1"), { ...P, name: "Kvkk Bir", email: "kvkk1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
 const kv2 = mk("kvkk2");
-await no("onay zamani sahte olamaz", setDoc(doc(kv2, "users", "kvkk2"), { name: "Kvkk", team: "", email: "kvkk2@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: new Date(0) }));
+await no("onay zamani sahte olamaz", setDoc(doc(kv2, "users", "kvkk2"), { ...P, name: "Kvkk Iki", email: "kvkk2@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: new Date(0) }));
 
 console.log("Geri alma");
 await no("onaylanmis gorevi geri alma", withdraw(alice, "alice", "g01"));

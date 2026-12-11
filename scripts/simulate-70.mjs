@@ -91,8 +91,8 @@ ids.forEach((id, i) => {
   });
   const p = towerProgress(squares, claims, (c) => c.ms);
   floors[Math.min(7, p.lines)]++;
-  writes.push({ update: { name: name(`users/${id}`), fields: fields({ name: nm, team, email: "", photoURL: "", instagram: "", createdAt: new Date(start) }) } });
-  writes.push({ update: { name: name(`board/${id}`), fields: fields({ name: nm, team, avatar, lines: p.lines, lineTimes: p.lineTimes, approved: p.approved, updatedAt: new Date() }) } });
+  writes.push({ update: { name: name(`users/${id}`), fields: fields({ name: nm, firstName: nm.split(" ")[0], lastName: nm.split(" ").slice(1).join(" ") || "Sim", nick: nm.split(" ")[0] + (i % 100), team, email: "", photoURL: "", instagram: "", createdAt: new Date(start) }) } });
+  writes.push({ update: { name: name(`board/${id}`), fields: fields({ name: nm.split(" ")[0] + (i % 100), team, avatar, lines: p.lines, lineTimes: p.lineTimes, approved: p.approved, updatedAt: new Date() }) } });
 });
 
 try {

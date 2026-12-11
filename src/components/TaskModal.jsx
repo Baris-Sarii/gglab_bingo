@@ -4,7 +4,7 @@ import { compressPhoto, videoThumb, videoDuration } from "../image";
 import { cleanInstagram } from "../logic";
 import { KIND_LABEL, kindOf } from "../tasks";
 import { VIDEO_UPLOAD, VIDEO_MAX_MB, VIDEO_MAX_SEC } from "../firebase";
-import { Modal, Evidence, StatusTag, CutButton, msOf, fmtTime, askConfirm } from "./ui";
+import { Modal, Evidence, StatusTag, CutButton, msOf, fmtTime, askConfirm, MissingNote } from "./ui";
 
 export default function TaskModal({ square, index, claim, user, profile, setProfile, settings, open, onClose, onDone }) {
   const kind = kindOf(square);
@@ -62,6 +62,7 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
         const v = await saveInstagram(user.uid, ig);
         setProfile({ ...profile, instagram: v });
       }
+      if (missList.length) throw new Error("eksik");
       await submitTask({
         uid: user.uid, square, photo, video: video?.file, videoThumbBytes: video?.thumb,
         videoUrl, note, storyShared: story, open, onProgress: setProgress,
@@ -124,6 +125,12 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
   const videoFileMode = wantsVideo && VIDEO_UPLOAD;
   const missing = (wantsPhoto && !photo) || (videoFileMode && !video);
   const storyMissing = square.story && (!story || !cleanInstagram(ig));
+  const missList = [
+    wantsPhoto && !photo && (kind === "shot" ? "ekran görüntüsü" : "fotoğraf"),
+    videoFileMode && !video && "video",
+    square.story && !cleanInstagram(ig) && "Instagram kullanıcı adın",
+    square.story && !story && "story paylaştım onayı",
+  ].filter(Boolean);
 
   return (
     <Modal onClose={onClose}>
@@ -162,13 +169,13 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
 
             <label className="field">
               <span>Not <em>(isteğe bağlı)</em></span>
-              <input maxLength={280} placeholder="Ekip adı, masa numarası, kimlerle yaptın…" value={note} onChange={(e) => setNote(e.target.value)} />
+              <input maxLength={280} placeholder="Masa numarası, kimlerle yaptın…" value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
 
             {square.story && (
               <div className="story-box">
                 <label className="field">
-                  <span>Instagram kullanıcı adın</span>
+                  <span>Instagram kullanıcı adın <b className="req">*</b></span>
                   <input placeholder="kullaniciadi" value={ig} autoCapitalize="none" autoComplete="off"
                     onChange={(e) => setIg(e.target.value)} />
                 </label>
@@ -181,6 +188,7 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
           </>
         )}
         {err && <p className="error">{err}</p>}
+        {open && <MissingNote items={missList} />}
         <div className="row">
           <CutButton type="button" variant="ghost" onClick={onClose} disabled={busy}>Vazgeç</CutButton>
           {open && (

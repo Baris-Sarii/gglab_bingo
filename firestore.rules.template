@@ -62,26 +62,32 @@ service cloud.firestore {
           && !existsAfter(/databases/$(db)/documents/users/$(uid)/proofs/$(sq)));
     }
 
+    // Oyuncu kimligi: ad, soyad, takma ad (kulede gorunur) ve ekip zorunlu
+    function personOk(d) {
+      return d.get('firstName', '') is string && d.get('firstName', '').size() >= 1 && d.get('firstName', '').size() <= 40
+        && d.get('lastName', '') is string && d.get('lastName', '').size() >= 1 && d.get('lastName', '').size() <= 40
+        && d.get('nick', '') is string && d.get('nick', '').size() >= 2 && d.get('nick', '').size() <= 24
+        && d.get('team', '') is string && d.get('team', '').size() >= 1 && d.get('team', '').size() <= 60
+        && d.get('name', '') is string && d.get('name', '').size() >= 2 && d.get('name', '').size() <= 80;
+    }
+    function userDoc(uid) { return get(/databases/$(db)/documents/users/$(uid)).data; }
+
     // Oyuncu profili
     match /users/{uid} {
       allow get: if isOwner(uid) || isStaff();
       allow list: if isStaff();
       allow create: if isPlayer(uid)
-        && request.resource.data.keys().hasOnly(['name', 'team', 'email', 'photoURL', 'instagram', 'createdAt', 'consentAt'])
+        && request.resource.data.keys().hasOnly(['name', 'firstName', 'lastName', 'nick', 'team', 'email', 'photoURL', 'instagram', 'createdAt', 'consentAt'])
         && request.resource.data.get('consentAt', null) == request.time
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
-        && optStr(request.resource.data, 'team', 60)
+        && personOk(request.resource.data)
         && request.resource.data.get('email', '') == request.auth.token.get('email', '')
         && optStr(request.resource.data, 'photoURL', 500)
         && optStr(request.resource.data, 'instagram', 40)
         && request.resource.data.createdAt == request.time;
-      // Oyuncu adini, ekibini, Instagram'ini degistirebilir; e-posta yalnizca Google'a baglaninca (token ile ayni)
+      // Oyuncu kimligini, ekibini, Instagram'ini degistirebilir; sonuc yine eksiksiz olmali
       allow update: if isPlayer(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team', 'instagram', 'email'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
-        && optStr(request.resource.data, 'team', 60)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'firstName', 'lastName', 'nick', 'team', 'instagram', 'email'])
+        && personOk(request.resource.data)
         && optStr(request.resource.data, 'instagram', 40)
         && request.resource.data.get('email', '') == request.auth.token.get('email', '');
       allow delete: if isAdmin();
@@ -100,9 +106,12 @@ service cloud.firestore {
           && optStr(request.resource.data, 'note', 280)
           && request.resource.data.get('storyShared', false) is bool
           && request.resource.data.get('thumb', false) is bool
-          // SARI gorevlerde story paylasimi onayi zorunlu
+          // profili eksik (ad, soyad, takma ad, ekip) oyuncu gorev gonderemez
+          && personOk(userDoc(uid))
+          // SARI gorevlerde story paylasimi onayi ve Instagram kullanici adi zorunlu
           && (!get(/databases/$(db)/documents/squares/$(sq)).data.get('story', false)
-              || request.resource.data.get('storyShared', false) == true)
+              || (request.resource.data.get('storyShared', false) == true
+                  && userDoc(uid).get('instagram', '').size() >= 1))
           // kanit yalnizca gorev istiyorsa zorunlu (gorevin 'kind' alanina gore)
           && mediaOk(uid, sq, request.resource.data, squareKind(sq))
           // kucuk resim varsa ayni toplu yazmada olusmali

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { CelebrateSwitch } from "./Celebration";
-import { WinCondition, TeamField, ConsentCheck, Modal, CutButton } from "./ui";
-import { Avatar, AvatarPicker, randomAvatar } from "./Avatar";
+import { WinCondition, ConsentCheck, Modal, CutButton, PersonFields, MissingNote } from "./ui";
+import { profileMissing } from "../game";
+import { Avatar, AvatarPicker, randomAvatar, validAvatar } from "./Avatar";
 
 export const INTRO_SEEN = "ggj-intro-seen";
 export const introSeen = () => { try { return localStorage.getItem(INTRO_SEEN) === "1"; } catch { return true; } };
@@ -134,22 +135,35 @@ export default function Intro({ settings, onGoogle, busy, error, onClose }) {
 }
 
 // Google ile ilk giristen sonra: avatar, ad (Google'dan dolu gelir), ekip ve KVKK onayi
-export function JoinForm({ settings, initialName = "", busy, error, onStart }) {
-  const [name, setName] = useState(initialName);
-  const [team, setTeam] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [avatar, setAvatar] = useState(randomAvatar);
+// Google adindan ad / soyad tahmini (son kelime soyad)
+export function splitName(full) {
+  const w = String(full || "").trim().split(/\s+/).filter(Boolean);
+  if (w.length < 2) return { firstName: w[0] || "", lastName: "" };
+  return { firstName: w.slice(0, -1).join(" "), lastName: w[w.length - 1] };
+}
+
+// Ilk giris formu: avatar + ad, soyad, takma ad, ekip (zorunlu) + KVKK onayi.
+// initial: varsa eski profil (eksik alanlari tamamlamak icin)
+export function JoinForm({ settings, initialName = "", initial = null, initialAvatar = null, busy, error, onStart, needConsent = true }) {
+  const [person, setPerson] = useState(() => ({
+    ...splitName(initialName), nick: "", team: "",
+    ...Object.fromEntries(["firstName", "lastName", "nick", "team"].filter((k) => initial?.[k]).map((k) => [k, initial[k]])),
+  }));
+  const [consent, setConsent] = useState(!needConsent);
+  const [avatar, setAvatar] = useState(() => (validAvatar(initialAvatar) ? initialAvatar : randomAvatar()));
+  const [avTouched, setAvTouched] = useState(false);
+  // kayitli avatar (kule verisi) sonradan gelirse, oyuncu degistirmediyse onu kullan
+  useEffect(() => { if (!avTouched && validAvatar(initialAvatar)) setAvatar(initialAvatar); }, [initialAvatar, avTouched]);
+  const [tried, setTried] = useState(false);
+  const miss = [...profileMissing(person), ...(consent ? [] : ["KVKK onayı"])];
   return (
-    <form className="intro-start join-form" onSubmit={(e) => { e.preventDefault(); if (consent) onStart(name, team, avatar); }}>
-      <AvatarPicker value={avatar} onChange={setAvatar} />
-      <div className="two">
-        <label className="field"><span>Adın soyadın</span>
-          <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <TeamField settings={settings} value={team} onChange={setTeam} />
-      </div>
-      <ConsentCheck settings={settings} checked={consent} onChange={setConsent} />
+    <form className="intro-start join-form" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (!miss.length) onStart({ ...person, avatar }); }}>
+      <AvatarPicker value={avatar} onChange={(v) => { setAvTouched(true); setAvatar(v); }} />
+      <PersonFields value={person} onChange={setPerson} settings={settings} showErr={tried} />
+      {needConsent && <ConsentCheck settings={settings} checked={consent} onChange={setConsent} />}
       {error && <p className="error">{error}</p>}
-      <CutButton variant="light" disabled={busy || !consent || name.trim().length < 2}>{busy ? "Açılıyor…" : "Kartımı aç"} <i>→</i></CutButton>
+      {tried && <MissingNote items={miss} verb="Devam etmek" />}
+      <CutButton variant="light" disabled={busy || (tried && miss.length > 0)}>{busy ? "Açılıyor…" : "Kartımı aç"} <i>→</i></CutButton>
     </form>
   );
 }

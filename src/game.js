@@ -16,34 +16,63 @@ export class GameError extends Error {
 
 export const cleanName = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 80);
 export const cleanTeam = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 60);
+export const cleanPart = (v) => cleanName(v).slice(0, 40); // ad ya da soyad
+export const cleanNick = (v) => cleanName(v).slice(0, 24);  // kulede gorunen takma ad
+
+// Oyuncu profili tam mi? (ad, soyad, takma ad, ekip zorunlu; kurallarla ayni sinirlar)
+export function profileMissing(p) {
+  const miss = [];
+  if (!cleanPart(p?.firstName)) miss.push("ad");
+  if (!cleanPart(p?.lastName)) miss.push("soyad");
+  if (cleanNick(p?.nick).length < 2) miss.push("takma ad");
+  if (!cleanTeam(p?.team)) miss.push("ekip");
+  return miss;
+}
+export const profileComplete = (p) => !!p && !p.staffOnly && profileMissing(p).length === 0;
 
 // Giris yapan oyuncunun profili yoksa olusturur. Ilk giriste (avatar/ad/ekip/KVKK formu doldurulmadan) null doner.
+// Katilim formundan gelen kimlik bilgilerini temizler; eksik varsa hata verir
+function personFrom(extra) {
+  const p = { firstName: cleanPart(extra?.firstName), lastName: cleanPart(extra?.lastName), nick: cleanNick(extra?.nick), team: cleanTeam(extra?.team) };
+  const miss = profileMissing(p);
+  if (miss.length) throw new GameError(`Lütfen doldur: ${miss.join(", ")}.`);
+  return { ...p, name: cleanName(`${p.firstName} ${p.lastName}`) };
+}
+
+// Profil: yoksa olusturur (KVKK onayi ile), eksikse tamamlar. extra yoksa yalnizca okur.
 export async function ensureUser(user, extra = null) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
-  if (snap.exists()) return snap.data();
-  if (!extra?.name) return null; // once katilim formu (KVKK onayi dahil)
-  const name = cleanName(extra.name);
-  if (name.length < 2) return null;
-  // Ekip listesi varsa: listedeki adla eslestir; ekip doluysa ekipsiz baslat ve haber ver
-  let team = cleanTeam(extra?.team);
-  if (team) {
-    try { team = await checkTeam(team, user.uid); }
-    catch (e) { team = ""; teamNotice = e.friendly || e.message; }
+  if (snap.exists() && (!extra || profileComplete(snap.data()))) return snap.data();
+  if (!extra) return null; // once katilim formu (KVKK onayi dahil)
+  const p = personFrom(extra);
+  // Ekip listesi varsa listedeki yazimla eslestir; ekip doluysa hata (oyuncu baska ekip secer)
+  p.team = await checkTeam(p.team, user.uid);
+  if (!p.team) throw new GameError("Lütfen ekibini yaz ya da seç.");
+  if (snap.exists()) {
+    await updateDoc(ref, { name: p.name, firstName: p.firstName, lastName: p.lastName, nick: p.nick, team: p.team });
+  } else {
+    await setDoc(ref, {
+      ...p,
+      email: user.email || "",
+      photoURL: (user.photoURL || "").slice(0, 500),
+      instagram: "",
+      createdAt: serverTimestamp(),
+      consentAt: serverTimestamp(),
+    });
   }
-  extra = { ...extra, team };
-  await setDoc(ref, {
-    name,
-    team,
-    email: user.email || "",
-    photoURL: (user.photoURL || "").slice(0, 500),
-    instagram: "",
-    createdAt: serverTimestamp(),
-    consentAt: serverTimestamp(),
-  });
-  // Bingo Kulesi kaydi (avatar tanitimda secildiyse onunla)
-  try { await saveTowerProfile(user.uid, { name, team: extra.team, avatar: extra.avatar }); } catch { /* sonra tamamlanir */ }
+  // Bingo Kulesi kaydi: kulede takma ad gorunur
+  try { await saveTowerProfile(user.uid, { name: p.nick, team: p.team, avatar: extra.avatar }); } catch { /* sonra tamamlanir */ }
   return (await getDoc(ref)).data();
+}
+
+// Profil duzenleme (ad, soyad, takma ad, ekip, avatar). Hepsi zorunlu.
+export async function updateProfile(uid, current, extra) {
+  const p = personFrom(extra);
+  if (p.team.toLocaleLowerCase("tr") !== String(current?.team || "").toLocaleLowerCase("tr")) p.team = await checkTeam(p.team, uid);
+  await updateDoc(doc(db, "users", uid), { name: p.name, firstName: p.firstName, lastName: p.lastName, nick: p.nick, team: p.team });
+  await saveTowerProfile(uid, { name: p.nick, team: p.team, avatar: extra.avatar });
+  return { ...current, ...p };
 }
 
 // Google penceresi acilamazsa (engellendi / desteklenmiyor) sayfa yonlendirmesiyle devam edilir.
@@ -91,6 +120,7 @@ export async function getRole(user) {
 
 export async function saveInstagram(uid, raw) {
   const instagram = cleanInstagram(raw);
+  if (!instagram) throw new GameError("Instagram kullanıcı adını yaz.");
   await updateDoc(doc(db, "users", uid), { instagram });
   return instagram;
 }
@@ -367,6 +397,7 @@ export async function checkTeam(team, uid) {
 // Oyuncu ekibini degistirir (kart + kule)
 export async function changeTeam(uid, team) {
   const t = await checkTeam(team, uid);
+  if (!t) throw new GameError("Ekip boş bırakılamaz.");
   await updateDoc(doc(db, "users", uid), { team: t });
   await setDoc(doc(db, "board", uid), { team: t }, { merge: true });
   return t;

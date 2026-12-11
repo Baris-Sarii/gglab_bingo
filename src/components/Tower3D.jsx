@@ -147,9 +147,14 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     scene.fog = new THREE.Fog(0x0a1230, 26, 46);
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
     const towerTop = floors * FLOOR_H;
-    const target = new THREE.Vector3(0, towerTop * 0.45, 0);
-    camera.position.set(0, towerTop * 0.62, 17);
+    // Ana gorunum: kulenin ortasina bakan, hafif yukaridan bir aci. "Ortala" hep buraya dondurur.
+    const HOME_ELEV = 0.22; // radyan (~13 derece yukaridan)
+    const home = { tgt: new THREE.Vector3(0, (towerTop + 2.6) / 2, 0), dist: 20 };
+    const target = home.tgt.clone();
+    camera.position.set(0, home.tgt.y + Math.sin(HOME_ELEV) * 20, Math.cos(HOME_ELEV) * 20);
 
+    let focus = null;   // kamera gecisi (ortala / beni bul)
+    let resumeT = 0;    // kendiliginden ortalama zamanlayicisi
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(target);
     controls.enableDamping = true;
@@ -258,12 +263,18 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       return !!o;
     };
     const onMove = (ev) => { if (ev.pointerType === "mouse" && !ev.buttons) renderer.domElement.style.cursor = pick(ev) ? "pointer" : "grab"; };
-    const onDown = (ev) => { down = [ev.clientX, ev.clientY]; controls.autoRotate = false; };
+    let lastTap = 0;
+    const onDown = (ev) => { down = [ev.clientX, ev.clientY]; controls.autoRotate = false; focus = null; clearTimeout(resumeT); };
     const onUp = (ev) => {
-      if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) < 6) pick(ev);
+      const tap = down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) < 6;
       down = null;
-      clearTimeout(api.current?.resume);
-      if (api.current) api.current.resume = setTimeout(() => { controls.autoRotate = true; }, auto ? 4000 : 8000);
+      if (tap) {
+        const now = performance.now();
+        if (now - lastTap < 320) { lastTap = 0; setTip(null); goHome(); return; } // cift dokunma / cift tik: ortala
+        lastTap = now;
+        pick(ev);
+      }
+      scheduleHome(auto ? 5000 : 12000);
     };
     renderer.domElement.addEventListener("pointermove", onMove);
     renderer.domElement.addEventListener("pointerdown", onDown);
@@ -282,22 +293,50 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       const fit = Math.max((towerTop + 5) / 2 / tan, (R + 2.6) / (tan * camera.aspect)) * 1.02;
       controls.maxDistance = Math.max(30, fit * 1.4);
       controls.minDistance = Math.min(7, fit * 0.5);
-      const dir = camera.position.clone().sub(controls.target).normalize();
-      camera.position.copy(controls.target).addScaledVector(dir, fit);
+      home.dist = fit;
+      goHome(true); // boyut degisince (telefon dondu, tam ekran) kule yeniden tam sigar
     };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
 
+    // ---- Ortala: kamerayi ana gorunume dondur (bakilan yon korunur, uzaklik/yukseklik/merkez sifirlanir) ----
+    function homePos() {
+      const off = camera.position.clone().sub(controls.target);
+      const az = Math.atan2(off.x, off.z);
+      return new THREE.Vector3(
+        Math.sin(az) * Math.cos(HOME_ELEV) * home.dist,
+        home.tgt.y + Math.sin(HOME_ELEV) * home.dist,
+        Math.cos(az) * Math.cos(HOME_ELEV) * home.dist,
+      );
+    }
+    // fareyle/parmakla birakilan cevirme-yakinlasma ataletini sifirla (yoksa gecisten sonra kamera kaymaya devam eder)
+    function stopInertia() { controls.enableDamping = false; controls.update(); controls.enableDamping = true; }
+    // Kamera gecisi gercek zamana bagli: kare hizi dusuk cihazda da ~0.9 sn icinde tam yerine oturur
+    function startFocus(pos, tgt, rotateAfter) {
+      focus = { fromPos: camera.position.clone(), fromTgt: controls.target.clone(), pos: pos.clone(), tgt: tgt.clone(), t0: performance.now(), rotateAfter };
+    }
+    function goHome(instant = false) {
+      clearTimeout(resumeT);
+      stopInertia();
+      const pos = homePos();
+      if (instant) { controls.target.copy(home.tgt); camera.position.copy(pos); focus = null; }
+      else startFocus(pos, home.tgt, true);
+      if (instant) controls.autoRotate = true;
+    }
+    function scheduleHome(ms) {
+      clearTimeout(resumeT);
+      resumeT = setTimeout(() => goHome(), ms);
+    }
+
     // ---- "Beni bul": kamerayi oyuncunun onune dondur ----
-    let focus = null;
     const findMe = (uid) => {
       const o = people.get(uid);
       if (!o) return;
       controls.autoRotate = false;
+      stopInertia();
       const dir = new THREE.Vector3(o.target.x, 0, o.target.z).normalize();
       if (!dir.lengthSq()) dir.set(0, 0, 1);
-      focus = { pos: new THREE.Vector3(dir.x * 11, o.target.y + 3.2, dir.z * 11), tgt: new THREE.Vector3(0, o.target.y + 0.6, 0), t: 0 };
-      clearTimeout(api.current?.resume);
-      api.current.resume = setTimeout(() => { controls.autoRotate = true; }, 9000);
+      startFocus(new THREE.Vector3(dir.x * 11, o.target.y + 3.2, dir.z * 11), new THREE.Vector3(0, o.target.y + 0.6, 0), false);
+      scheduleHome(auto ? 8000 : 15000); // bir sure sonra kendiliginden butun kuleye geri doner
     };
 
     // ---- Dongu ----
@@ -308,9 +347,11 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       raf = requestAnimationFrame(loop);
       const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
       if (focus) {
-        focus.t += dt;
-        camera.position.lerp(focus.pos, 0.06); controls.target.lerp(focus.tgt, 0.06);
-        if (focus.t > 1.6) focus = null;
+        const p = Math.min(1, (performance.now() - focus.t0) / 900);
+        const e = 1 - Math.pow(1 - p, 3); // yumusak yavaslayarak varis
+        camera.position.lerpVectors(focus.fromPos, focus.pos, e);
+        controls.target.lerpVectors(focus.fromTgt, focus.tgt, e);
+        if (p >= 1) { const ra = focus.rotateAfter; focus = null; stopInertia(); if (ra) controls.autoRotate = true; }
       }
       controls.update();
       for (const o of people.values()) {
@@ -335,10 +376,11 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     };
     loop();
 
-    api.current = { update, findMe, controls, resume: 0 };
+    api.current = { update, findMe, goHome, controls };
+    if (import.meta.env.DEV) el.__t3 = { camera, controls, home }; // yerel testler icin
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
-      clearTimeout(api.current?.resume);
+      clearTimeout(resumeT);
       for (const o of people.values()) o.sprite.material.dispose();
       labels.forEach((l) => { l.material.map.dispose(); l.material.dispose(); });
       crown.material.map.dispose(); crown.material.dispose();
@@ -355,8 +397,11 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
 
   return (
     <div className="tower3d" ref={host}>
-      {meUid && <button type="button" className="t3-find" onClick={() => api.current?.findMe(meUid)}>📍 Beni bul</button>}
-      <span className="t3-hint" aria-hidden="true">Parmağınla çevir · iki parmakla yakınlaş · avatara dokun</span>
+      <div className="t3-btns">
+        <button type="button" onClick={() => api.current?.goHome()} title="Bütün kuleyi ortala (ya da kuleye çift dokun)">⟲ Ortala</button>
+        {meUid && <button type="button" onClick={() => api.current?.findMe(meUid)}>📍 Beni bul</button>}
+      </div>
+      <span className="t3-hint" aria-hidden="true">Çevir · yakınlaş · avatara dokun · çift dokun: ortala</span>
       {tip && (
         <div className="fl-tip t3-tip" style={{ left: tip.x, top: tip.y }}>
           <b>{tip.p.name}</b>{tip.p.team && <small>{tip.p.team}</small>}<small>{tip.p.rank}. sırada · {tip.p.lines ? `${tip.p.lines}. kat` : "Başlangıç"}</small>

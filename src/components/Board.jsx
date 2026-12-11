@@ -4,10 +4,10 @@ import { db } from "../firebase";
 import { findBingos, cardsToBingo, gridCols, isGameOpen } from "../logic";
 import Confetti from "./Confetti";
 import TaskModal from "./TaskModal";
-import { saveTowerProfile, prizeCode, changeTeam } from "../game";
+import { prizeCode, updateProfile, profileMissing } from "../game";
 import { firstBingoOrder } from "../prizes";
 import { Avatar, AvatarPicker, validAvatar, randomAvatar } from "./Avatar";
-import { Modal, CutButton, WinCondition, TeamField } from "./ui";
+import { Modal, CutButton, WinCondition, PersonFields, MissingNote } from "./ui";
 import { kindOf } from "../tasks";
 
 const KIND_ICON = { none: "✋", photo: "📷", shot: "📱", video: "🎬" };
@@ -16,17 +16,18 @@ import { Thumb, STATUS, msOf } from "./ui";
 // Avatar sec / degistir (kulede seni temsil eder)
 function AvatarEdit({ uid, profile, setProfile, settings, entries, initial, first, onClose }) {
   const [a, setA] = useState(() => (validAvatar(initial) ? initial : randomAvatar()));
-  const [team, setTeam] = useState(profile.team || "");
+  const [person, setPerson] = useState({ firstName: profile.firstName || "", lastName: profile.lastName || "", nick: profile.nick || "", team: profile.team || "" });
+  const miss = profileMissing(person);
   const counts = {};
   for (const e of entries || []) { const k = String(e.team || "").toLocaleLowerCase("tr"); if (k) counts[k] = (counts[k] || 0) + 1; }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const save = async () => {
+    if (miss.length) return;
     setBusy(true); setErr("");
     try {
-      let t = profile.team || "";
-      if (team !== t) { t = await changeTeam(uid, team); setProfile?.({ ...profile, team: t }); }
-      await saveTowerProfile(uid, { name: profile.name, team: t, avatar: a });
+      const p = await updateProfile(uid, profile, { ...person, avatar: a });
+      setProfile?.(p);
       onClose();
     }
     catch (e) { setErr(e.message); setBusy(false); }
@@ -34,12 +35,13 @@ function AvatarEdit({ uid, profile, setProfile, settings, entries, initial, firs
   return (
     <Modal onClose={busy ? () => {} : onClose}>
       <p className="eyebrow">Bingo Kulesi</p>
-      <h2 className="task-title">{first ? "Avatarını oluştur" : "Avatar ve ekip"}</h2>
+      <h2 className="task-title">{first ? "Avatarını oluştur" : "Avatar ve bilgilerin"}</h2>
       {first && <p className="muted small">Her bingo yaptığında avatarın kulede bir kat tırmanır; herkes kimin nerede olduğunu canlı görür.</p>}
       <AvatarPicker value={a} onChange={setA} />
-      <TeamField settings={settings} value={team} onChange={setTeam} counts={entries ? counts : null} current={profile.team} />
+      <PersonFields value={person} onChange={setPerson} settings={settings} counts={entries ? counts : null} current={profile.team} showErr />
       {err && <p className="error">{err}</p>}
-      <CutButton variant="light" onClick={save} disabled={busy}>{busy ? "Kaydediliyor…" : "Kaydet"} <i>→</i></CutButton>
+      <MissingNote items={miss} verb="Kaydetmek" />
+      <CutButton variant="light" onClick={save} disabled={busy || miss.length > 0}>{busy ? "Kaydediliyor…" : "Kaydet"} <i>→</i></CutButton>
     </Modal>
   );
 }
@@ -137,14 +139,14 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
 
       <section className="panel status-panel">
         <div className="tower-chip">
-          <button className="av-btn" onClick={() => setAvEdit(true)} title="Avatarını ve ekibini değiştir"><Avatar a={me?.avatar} name={profile.name} size={46} me /></button>
+          <button className="av-btn" onClick={() => setAvEdit(true)} title="Avatarını ve bilgilerini değiştir"><Avatar a={me?.avatar} name={profile.name} size={46} me /></button>
           <button className="tc-info" onClick={onTower}>
             <b>🏰 {me?.lines ? `${me.lines}. kat` : "Başlangıç"}</b>
             <small>{me ? `${me.rank}. / ${tower.ranked.length} · Kuleye bak →` : "Kuleye bak →"}</small>
           </button>
         </div>
         <div className="level">
-          <p className="eyebrow">Oyuncu · <span className="nocase">{profile.name}{profile.team && ` · ${profile.team}`}</span></p>
+          <p className="eyebrow">Oyuncu · <span className="nocase">{profile.nick || profile.name}{profile.team && ` · ${profile.team}`}</span></p>
           <h2>
             {verified.length > 0 ? "BINGO ONAYLANDI!" : bingos.length > 0 ? "BINGO! Onay bekleniyor" : left != null ? `Bingoya ${left} görev kaldı` : "Kart hazırlanıyor"}
           </h2>

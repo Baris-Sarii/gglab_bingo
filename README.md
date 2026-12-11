@@ -16,7 +16,7 @@ Space Grotesk / Inter, kesik köşeli HUD butonları, blueprint ızgarası.
 
 1. Oyuncu QR'ı okutur ve **Google ile katıl** der. **Google'sız giriş yoktur**: kurallar da yalnızca Google ile
    (e-postası doğrulanmış) giriş yapan oyuncunun profil açmasına, görev yüklemesine ve kuleye yazmasına izin verir.
-   İlk girişte avatarını seçer, adını (Google'dan dolu gelir) ve isteğe bağlı ekibini yazar, KVKK onayını verir
+   İlk girişte avatarını seçer; **adını, soyadını, takma adını ve ekibini** yazar (hepsi zorunlu; ad Google'dan dolu gelir), KVKK onayını verir. Kulede ve kutlamalarda yalnızca **takma ad** görünür, ad-soyadı yalnızca görevliler görür (panel, CSV, ödül masası). Bilgileri eksik eski bir hesap girerse önce "Bilgilerini tamamla" formu çıkar; tamamlamadan görev gönderemez (sunucu kuralı da reddeder)
    (onaysız profil açılamaz). Kart Google hesabına bağlıdır: başka telefondan aynı hesapla girince aynı kart açılır.
    Eski sürümden kalan Google'sız (anonim) oturumlar açılışta kapatılır ve oyuncuya Google ile girmesi söylenir.
 2. Karttan bir göreve dokunur, görevin tam metnini görür.
@@ -26,7 +26,7 @@ Space Grotesk / Inter, kesik köşeli HUD butonları, blueprint ızgarası.
    - 📷 **Fotoğraf** / 📱 **Ekran görüntüsü** (14 görev): fotoğraf yüklemeden gönderilemez.
    - 🎬 **Video** (6 görev): videonun kendisi yüklenir (en fazla 50 MB / 30 sn). Video yükleme kapalıysa bağlantı eklenir
      ya da görevli yerinde ister.
-   - **SARI** görevlerde (11 adet) ayrıca Instagram kullanıcı adı ve `@akdenizgamejam` etiketli story onayı istenir.
+   - **SARI** görevlerde (11 adet) ayrıca Instagram kullanıcı adı ve `@akdenizgamejam` etiketli story onayı istenir. Eksik bir şey varsa (fotoğraf, video, Instagram adı, story onayı) gönder düğmesi kilitli kalır ve altında neyin eksik olduğu yazar; sunucu kuralları da eksik gönderimi reddeder.
    Görevlerin türü yönetici panelinde **Görevler → Düzenle → Kanıt türü**'nden değiştirilebilir.
 4. Kutu ⏳ **onay bekliyor** olur. Görevli onaylayınca ✓, reddederse ✕ ve sebebi görünür.
    Oyuncu hiçbir durumda kendi görevini onaylayamaz (güvenlik kuralı).
@@ -51,7 +51,7 @@ yayındaki sitede doğru adres çıkar.
 
 - **İlk giriş:** QR'ı okutan ya da linki açan herkese 5 adımlık bir tanıtım açılır: hoş geldin, bingo kuralı (soldan sağa düz satır ve iki çapraz; dikey sütunlar sayılmaz, animasyonla gösterilir), görev türleri, kule, son adımda **avatar oluşturma** (48 karakter, 26 renk ve renk geçişi, 19 aksesuar (emoji değil, avatara göre çizilmiş vektör; kafaya, kulağa ya da göze tam oturur, her cihazda aynı görünür), 6 çerçeve şekli, 12 rozet; 🎲 rastgele) ve ad/ekip. İlk sürümdeki avatarlar aynen geçerlidir. Tanıtım tekrar açılabilir: giriş sayfasındaki "Nasıl oynanır?" ya da uygulamadaki **?** düğmesi.
 - **Bingo Kulesi (🏰 Kule sekmesi):** herkes açabilir. Onaylanan her bingo hattı avatarı bir kat yukarı taşır. Kule **Başlangıç + 5 kat**; 5. kat zirve (5. bingodan sonraki hatlar kat eklemez). Katlar ve sıralama **canlı** güncellenir, biri bingo yapınca herkesin ekranında **kutlama** çıkar (aşağıya bakın). Kule **2D** (kat listesi) ya da **3D** gösterilebilir; seçim cihazda saklanır, varsayılan 2D.
-- **3D kule (kağıt bebek):** avatarlar kartondan kesilmiş figürler gibi katlarda durur, hep kameraya döner. Parmakla/fareyle çevrilir, iki parmakla yakınlaşılır; avatara dokununca ad, ekip ve sıra çıkar; **📍 Beni bul** kamerayı oyuncunun önüne getirir. Biri bingo yapınca avatarı bir üst kata zıplayarak çıkar. 3D kısmı yalnızca açılınca indirilir (~145 KB); 3D desteklemeyen cihazda düğme görünmez, hata olursa 2D'ye döner.
+- **3D kule (kağıt bebek):** avatarlar kartondan kesilmiş figürler gibi katlarda durur, hep kameraya döner. Parmakla/fareyle çevrilir, iki parmakla yakınlaşılır; avatara dokununca ad, ekip ve sıra çıkar; **📍 Beni bul** kamerayı oyuncunun önüne getirir; **⟲ Ortala** (ya da kuleye çift dokunma/tıklama) bütün kuleyi yeniden tam kadraja alır. Dokunulmadan bırakılırsa kamera bir süre sonra (sahne modunda 5 sn, normalde 12 sn) kendiliğinden ana görünüme döner. Geçişler gerçek zamana bağlı, yavaş telefonda da yaklaşık 1 saniyede biter. Biri bingo yapınca avatarı bir üst kata zıplayarak çıkar. 3D kısmı yalnızca açılınca indirilir (~145 KB); 3D desteklemeyen cihazda düğme görünmez, hata olursa 2D'ye döner.
 - **📺 Sahne modu:** projeksiyon / büyük TV için. Kule sekmesinde düğmeye basınca tam ekran 3D kule kendiliğinden döner, yanında canlı sıralama durur; kutlamalar da bu ekranda görünür. Sahne bilgisayarında herhangi bir oyuncu ya da yönetim hesabıyla açılabilir.
 - **Sıralama:** önce hat (kat) sayısı; eşitlikte o kata **ilk ulaşan** önde (hattın son görevinin gönderilme saati). Oyun **bireyseldir**; ekip yalnızca ad altında bilgi olarak görünür, ekip sıralaması yoktur.
 - **Bingo kutlaması:** ilk bingo ve zirve (5. kat) için tam ekran "BİNGO!" (avatar, ad, konfeti, kısa ses, Android'de titreşim); 2.–4. bingolar için üstten kayan küçük şerit. Aynı anda birden fazla kişi onaylanırsa tek ekranda "N kişi bingo yaptı!" olarak toplanır. Oyuncunun kendi bingosunda "SEN BİNGO YAPTIN!" görünür. Ses tarayıcı kuralı gereği kullanıcı sayfaya bir kez dokunduktan sonra çalar; iPhone titreşimi desteklemez.
@@ -74,7 +74,7 @@ Emülatörde 70 kişilik yük denemesi: `node scripts/simulate-70.mjs` (silmek i
 ## Ödül, ekipler ve KVKK
 
 - **Ödül:** oyuncu ilk bingosunu yapınca kartının en üstünde "🏆 BİNGO! Ödülünü almak için organizasyon masasına gel" kartı ve **4 haneli kod** çıkar (I, O, 0, 1 gibi karışan karakterler yok). Görevli Kazananlar sekmesindeki ödül masasında kodu yazıp ödülü verir; kayıt `prizes/{uid}` belgesine düşer. Kurallar ödülü yalnızca görevlinin, yalnızca en az bir bingosu olan oyuncuya vermesine izin verir. Ödül sayısı ayarlıysa ilk N bingo dışındakiler "Bingo yaptın, ödüller ilk N kişiye" görür.
-- **Ekipler:** yönetim ekip listesi girerse giriş ekranında ve tanıtımda ekip **listeden seçilir** (yazım farkıyla bölünme olmaz). Ekip doluysa (varsayılan 5) oyuncu ekipsiz başlar ve uyarı görür; kartındaki avatarına dokunarak boş bir ekip seçebilir (listede doluluk "4/5" diye görünür). Aynı saniyede iki kişi son yere yazılırsa sınır 1 kişi aşılabilir; 
+- **Ekipler:** yönetim ekip listesi girerse giriş ekranında ve tanıtımda ekip **listeden seçilir** (yazım farkıyla bölünme olmaz). Ekip zorunludur. Ekip doluysa (varsayılan 5) form hata verir ve oyuncu başka bir ekip seçer; sonradan kartındaki avatarına dokunarak ekibini değiştirebilir (listede doluluk "4/5" diye görünür). Aynı saniyede iki kişi son yere yazılırsa sınır 1 kişi aşılabilir; 
 - **KVKK:** kart açılmadan önce **aydınlatma metni** onayı istenir (onay zamanı profilde `consentAt` olarak saklanır). Metin `src/components/ui.jsx` içindeki `PrivacyText`; kurumunuzun hukuki metniyle değiştirin. Metin, dosyaların etkinlikten sonra **30 gün içinde silineceğini** söylüyor: Ayarlar sekmesindeki temizlik düğmesini unutmayın.
 
 ## Roller
@@ -220,7 +220,7 @@ Konsoldan: `__test.signIn("admin@example.com", "Admin")`, yönlendirmeli akış�
 
 ```bash
 npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (20 test)
-npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (166 test)
+npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (182 test)
 ```
 `npm run test:rules` kendi emülatörünü ayrı portlarda açar (`firebase.test.json`: 8180 / 9299); geliştirme emülatörü
 (`npm run emulators`) açıkken de çalışır ve onun verisine dokunmaz.
