@@ -164,7 +164,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x0a1230, 26, 46);
+    scene.fog = new THREE.Fog(0xd3e4ff, 26, 46);
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
     const towerTop = floors * FLOOR_H;
     // Ana gorunum: kulenin ortasina bakan, hafif yukaridan bir aci. "Ortala" hep buraya dondurur.
@@ -184,16 +184,15 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     controls.autoRotate = true;
     controls.autoRotateSpeed = auto ? 0.9 : 0.5;
 
-    scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x1a1030, 1.6));
-    const sun = new THREE.DirectionalLight(0xffe0c0, 1.6); sun.position.set(6, 14, 8); scene.add(sun);
-    const rim = new THREE.PointLight(0xf47c20, 30, 30); rim.position.set(0, towerTop + 3, 0); scene.add(rim);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xa9bdf0, 1.7));
+    const sun = new THREE.DirectionalLight(0xfff0d6, 2.1); sun.position.set(6, 14, 8); scene.add(sun);
 
     // ---- Dag + sarmal yol: her kat bir tur, en ustte zirve platosu ----
     const disposables = [];
     const mat = (c, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0.1, ...extra }); disposables.push(m); return m; };
     const geo = (g) => { disposables.push(g); return g; };
     const tower = new THREE.Group(); scene.add(tower);
-    const mountain = new THREE.Mesh(geo(new THREE.CylinderGeometry(CR1, CR0, towerTop, 56, 1)), mat(0x16295a, { emissive: 0x0f1d44, emissiveIntensity: 0.5, roughness: 0.9 }));
+    const mountain = new THREE.Mesh(geo(new THREE.CylinderGeometry(CR1, CR0, towerTop, 56, 1)), mat(0x6f86d8, { emissive: 0x2b3f8f, emissiveIntensity: 0.25, roughness: 0.9 }));
     mountain.position.y = towerTop / 2; tower.add(mountain);
     // sarmal yol (ust yuzey, alt yuzey, dis duvar)
     const N = floors * 72;
@@ -211,7 +210,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     }
     const rg = geo(new THREE.BufferGeometry());
     rg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
-    const road = new THREE.Mesh(rg, mat(0x2b4290, { side: THREE.DoubleSide, roughness: 0.8 })); tower.add(road);
+    const road = new THREE.Mesh(rg, mat(0xf5f7ff, { side: THREE.DoubleSide, roughness: 0.85 })); tower.add(road);
     // yolun iki kenarinda parlayan seritler
     const edgeMat = mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.7 });
     for (const side of [0, 1]) {
@@ -223,12 +222,12 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     for (let n = 0; n <= floors; n++) {
       const y = n * FLOOR_H, r0 = n === floors ? 0.2 : coneR(y, towerTop);
       const bar = new THREE.Mesh(geo(new THREE.BoxGeometry(n === floors ? 2 * (r0 + W) : W, 0.05, 0.12)),
-        mat(n === floors ? 0xffc94d : 0xffffff, { emissive: n === floors ? 0xffc94d : 0xffffff, emissiveIntensity: 0.5, transparent: true, opacity: 0.8 }));
+        mat(n === floors ? 0xffc94d : 0x3d5bb8, { emissive: n === floors ? 0xffc94d : 0x3d5bb8, emissiveIntensity: 0.35, transparent: true, opacity: 0.9 }));
       if (n < floors) bar.position.set(r0 + W / 2, y + 0.04, 0); else bar.position.set(0, y + 0.06, 0);
       tower.add(bar);
     }
     // zirve platosu
-    const plateau = new THREE.Mesh(geo(new THREE.CylinderGeometry(coneR(towerTop, towerTop) + W, coneR(towerTop, towerTop) + W + 0.1, 0.3, 48)), mat(0x3a2a63));
+    const plateau = new THREE.Mesh(geo(new THREE.CylinderGeometry(coneR(towerTop, towerTop) + W, coneR(towerTop, towerTop) + W + 0.1, 0.3, 48)), mat(0xfff0d2));
     plateau.position.y = towerTop - 0.15; tower.add(plateau);
     const crownEdge = new THREE.Mesh(geo(new THREE.TorusGeometry(coneR(towerTop, towerTop) + W, 0.06, 8, 64)), mat(0xffc94d, { emissive: 0xffc94d, emissiveIntensity: 1.2 }));
     crownEdge.rotation.x = Math.PI / 2; crownEdge.position.y = towerTop; tower.add(crownEdge);
@@ -237,8 +236,26 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     const flag = new THREE.Mesh(geo(new THREE.PlaneGeometry(1.3, 0.8)), mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.4, side: THREE.DoubleSide }));
     flag.position.set(0.65, towerTop + 2.2, 0); tower.add(flag);
     const crown = textSprite("👑", { size: 1.4, bold: false }); crown.position.y = towerTop + 3.6; tower.add(crown);
-    const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(R * 2.6, 48)), mat(0x0c1638, { transparent: true, opacity: 0.9 }));
+    const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(R * 7, 64)), mat(0xe3edff, { roughness: 1, metalness: 0 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; scene.add(ground);
+
+    // Yumusak bulutlar: kuleyi yavasca cevreler
+    const cloudCv = document.createElement('canvas'); cloudCv.width = 256; cloudCv.height = 128;
+    { const g = cloudCv.getContext('2d');
+      for (const [x, y, r] of [[70, 80, 44], [115, 62, 54], [165, 70, 50], [205, 84, 38], [135, 88, 46]]) {
+        const gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      } }
+    const cloudTex = new THREE.CanvasTexture(cloudCv); cloudTex.colorSpace = THREE.SRGBColorSpace;
+    const cloudMat = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+    const clouds = new THREE.Group(); scene.add(clouds);
+    for (let i = 0; i < 9; i++) {
+      const sp = new THREE.Sprite(cloudMat);
+      const a = (i / 9) * Math.PI * 2 + (i % 3) * 0.4, rr = 13 + (i * 7) % 9;
+      sp.position.set(Math.cos(a) * rr, 2 + ((i * 5) % 7) * 1.7 + towerTop * 0.15, Math.sin(a) * rr);
+      const k = 6 + (i % 4) * 1.6; sp.scale.set(k * 2, k, 1); sp.renderOrder = -1;
+      clouds.add(sp);
+    }
 
     // Kat etiketleri: hep ekranin solunda dursun diye her karede kameraya gore yerlestirilir
     const labels = [];
@@ -250,7 +267,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     // ---- Oyuncular ----
     const people = new Map(); // uid -> { sprite, shadow, target, phase, me, key }
     const shadowGeo = geo(new THREE.CircleGeometry(0.32, 20));
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }); disposables.push(shadowMat);
+    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x1d2d66, transparent: true, opacity: 0.28, depthWrite: false }); disposables.push(shadowMat);
     const meRing = new THREE.Mesh(geo(new THREE.RingGeometry(0.42, 0.58, 32)), new THREE.MeshBasicMaterial({ color: 0xf47c20, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
     meRing.rotation.x = -Math.PI / 2; meRing.visible = false; scene.add(meRing);
     let meLabel = null;
@@ -434,6 +451,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
         if (p >= 1) { const ra = focus.rotateAfter; focus = null; stopInertia(); if (ra) controls.autoRotate = true; }
       }
       controls.update();
+      clouds.rotation.y += dt * 0.025;
       for (const o of people.values()) {
         const sp = o.sprite.position;
         sp.x += (o.target.x - sp.x) * 0.06; sp.z += (o.target.z - sp.z) * 0.06;
@@ -469,6 +487,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
       clearTimeout(resumeT); clearTimeout(tipTimer);
+      cloudTex.dispose(); cloudMat.dispose();
       for (const o of people.values()) o.sprite.material.dispose();
       labels.forEach((l) => { l.material.map.dispose(); l.material.dispose(); });
       crown.material.map.dispose(); crown.material.dispose();

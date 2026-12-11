@@ -607,13 +607,13 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
 .seg{display:inline-flex;border:1px solid var(--hud-line);border-radius:10px 3px 10px 3px;overflow:hidden}
 .seg button{padding:7px 14px;background:var(--hud-panel);border:0;color:var(--muted);font-family:var(--display);letter-spacing:.08em}
 .seg button.on{background:var(--accent);color:#fff}
-.tower3d{position:relative;height:min(72vh,640px);min-height:380px;border:1px solid var(--hud-line);border-radius:28px 28px 6px 6px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,rgba(139,92,246,.25),transparent 60%),radial-gradient(ellipse at 50% 110%,rgba(244,124,32,.28),transparent 55%),linear-gradient(180deg,#0d1a44,#070d24);touch-action:none}
+.tower3d{position:relative;height:min(72vh,640px);min-height:380px;border:1px solid var(--hud-line);border-radius:28px 28px 6px 6px;overflow:hidden;background:radial-gradient(ellipse 60% 40% at 78% 14%,rgba(255,236,190,.95),rgba(255,236,190,0) 70%),linear-gradient(180deg,#4f86f0 0%,#7fb0ff 38%,#bcd8ff 66%,#e4efff 84%,#fff1de 100%);touch-action:none}
 .tower3d.loading{display:grid;place-items:center}
 .tower3d canvas{display:block;cursor:grab}
 .t3-btns{position:absolute;right:12px;top:12px;z-index:2;display:flex;gap:8px}
 .t3-btns button{padding:7px 12px;font-family:var(--display);font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;background:rgba(10,18,48,.8);border:1px solid var(--accent-2);color:#fff;border-radius:10px 3px 10px 3px}
 .t3-btns button:first-child{border-color:var(--hud-line)}
-.t3-hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:.7rem;color:var(--muted);pointer-events:none}
+.t3-hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:.7rem;color:#2b3f8f;font-weight:600;text-shadow:0 1px 0 rgba(255,255,255,.6);pointer-events:none}
 .t3-tip{position:absolute;bottom:auto;translate:none;display:grid;opacity:1;visibility:visible;transform:translate(-50%,calc(-100% - 14px));pointer-events:none;z-index:3}
 .tower-page.is3d .tower-layout{grid-template-columns:minmax(0,1fr) 300px}
 @media (max-width:860px){.tower-page.is3d .tower-layout{grid-template-columns:1fr}}
