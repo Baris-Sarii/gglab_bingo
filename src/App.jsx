@@ -212,7 +212,7 @@ export default function App() {
           {staff && <button className={tab === "admin" ? "on" : ""} onClick={() => setTab("admin")}>{role === "reviewer" ? "Görevli paneli" : "Yönetim"}</button>}
           {!panel && <button className={tab === "board" ? "on" : ""} onClick={() => setTab("board")}>Kartım</button>}
           <button className={tab === "tower" ? "on" : ""} onClick={() => setTab("tower")}>🏰 Kule{tower.me ? <small className="tab-sub">{tower.me.rank}.</small> : null}</button>
-          <button className="tab-help" onClick={() => setHowto(true)} aria-label="Nasıl oynanır">?</button>
+          <button className="tab-help" onClick={() => setHowto(true)} aria-label="Nasıl oynanır? Kuralları göster"><b>?</b><span>Nasıl oynanır</span></button>
         </nav>
         {error && <p className="error">{error}</p>}
         {notice && <p className="toast inline ok-note" onClick={() => setNotice("")}>{notice}</p>}
@@ -242,6 +242,7 @@ export default function App() {
         <Celebration events={tower.events} />
         {!panel && <Announcement />}
         {howto && <Intro settings={settings} onClose={() => setHowto(false)} />}
+        {tab === "board" && !howto && <button className="help-fab" onClick={() => setHowto(true)} aria-label="Yardım: nasıl oynanır?">?</button>}
         <footer className="site-foot">
           <a href="https://gglabakdeniz.com" target="_blank" rel="noreferrer">GG Lab · Oyun ve Oyunlaştırma Topluluğu</a>
           <span>{settings.eventInfo}</span>

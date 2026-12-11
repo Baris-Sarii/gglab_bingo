@@ -10,6 +10,8 @@ import { Avatar, AvatarPicker, validAvatar, randomAvatar } from "./Avatar";
 import { Modal, CutButton, WinCondition, PersonFields, MissingNote } from "./ui";
 import { kindOf } from "../tasks";
 
+const VIEW_KEY = "ggj-board-view";
+const initialView = () => { try { const v = localStorage.getItem(VIEW_KEY); if (v === "list" || v === "grid") return v; } catch {} return typeof window !== "undefined" && window.innerWidth < 700 ? "list" : "grid"; };
 const KIND_ICON = { none: "✋", photo: "📷", shot: "📱", video: "🎬" };
 import { Thumb, STATUS, msOf } from "./ui";
 
@@ -90,6 +92,8 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
   const [claims, setClaims] = useState({});
   const [active, setActive] = useState(null);
   const [toast, setToast] = useState("");
+  const [view, setView] = useState(initialView);
+  const chooseView = (v) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch {} };
   const [confetti, setConfetti] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [blocked, setBlocked] = useState(false); // gorevli oyuncuyu askiya aldiysa
@@ -182,16 +186,18 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
         Bir yanlışlık olduğunu düşünüyorsan organizasyon masasına başvur.</p>}
       <WinCondition columns={!!settings.columns} />
 
-      <div className="legend">
-        <span><i className="dot-story" /> SARI: {settings.igTag} etiketli story şart</span>
-        <span>📷 foto · 🎬 video · ✋ görevli bakar</span>
-        <span>⏳ bekliyor · ✓ onaylı · ✕ red</span>
+      <div className="view-bar">
+        <span className="view-hint"><i className="dot-story" /> Sarı görevlerde story paylaşımı gerekir</span>
+        <div className="view-toggle" role="group" aria-label="Kart görünümü">
+          <button className={view === "list" ? "on" : ""} onClick={() => chooseView("list")} aria-pressed={view === "list"}>☰ Liste</button>
+          <button className={view === "grid" ? "on" : ""} onClick={() => chooseView("grid")} aria-pressed={view === "grid"}>▦ Kart</button>
+        </div>
       </div>
 
       {squares === null && <div className="center pad"><div className="loader">KART YÜKLENİYOR</div></div>}
       {squares !== null && list.length === 0 && <p className="empty">Görevler henüz eklenmedi. Yöneticiler kartı hazırladığında burada görünecek.</p>}
 
-      <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      <div className={`grid ${view === "list" ? "as-list" : ""}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((s, i) => {
           const c = claims[s.id];
           const st = c?.status;
@@ -207,6 +213,7 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
               <span className="ico" aria-hidden="true">{s.icon || "🎯"}</span>
               <span className="ttl">{s.title || s.text}</span>
               <span className="full">{s.text}</span>
+              <span className="row-state">{st ? STATUS[st].label : s.story ? "Story gerekli" : "Başla"}</span>
               {st && <span className={`badge st-${st}`}>{STATUS[st].icon}</span>}
             </button>
           );
