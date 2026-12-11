@@ -247,6 +247,22 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
     const groundMat = mat(0x8fd49a, { roughness: 1, metalness: 0, fog: false });
     const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(RG, 72)), groundMat);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; scene.add(ground);
+    // Cim: zemine serpistirilmis kucuk yaprak demetleri (yalnizca gunduz gorunur)
+    const BLADES = 2600;
+    const grass = new THREE.InstancedMesh(geo(new THREE.ConeGeometry(0.07, 0.55, 3)), mat(0xffffff, { roughness: 1, metalness: 0, fog: false }), BLADES);
+    { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+      const greens = [0x5fae6b, 0x6fbd78, 0x4f9a5e, 0x82c98a, 0x58a566];
+      for (let i = 0; i < BLADES; i++) {
+        const a = Math.random() * Math.PI * 2, r = R + 0.5 + Math.sqrt(Math.random()) * (RG - R - 1.0);
+        const h = 0.6 + Math.random() * 1.1;
+        p.set(Math.cos(a) * r, -0.3 + 0.27 * h, Math.sin(a) * r);
+        e.set((Math.random() - 0.5) * 0.35, Math.random() * 6.28, (Math.random() - 0.5) * 0.35); q.setFromEuler(e);
+        sc.set(0.8 + Math.random() * 0.8, h, 0.8 + Math.random() * 0.8);
+        m4.compose(p, q, sc); grass.setMatrixAt(i, m4);
+        grass.setColorAt(i, col.setHex(greens[i % greens.length]));
+      }
+      grass.instanceMatrix.needsUpdate = true; if (grass.instanceColor) grass.instanceColor.needsUpdate = true; }
+    scene.add(grass);
     const rimMat = mat(0x4f9a6b, { roughness: 0.9, fog: false });
     const rimWall = new THREE.Mesh(geo(new THREE.CylinderGeometry(RG, RG * 0.93, 1.4, 72, 1, true)), rimMat);
     rimWall.position.y = -1.0; scene.add(rimWall);
@@ -299,7 +315,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
       barMats.forEach((m) => { m.color.setHex(t.bar); m.emissive.setHex(t.bar); });
       cloudMat.color.setHex(t.cloud); cloudMat.opacity = t.cloudO;
       shadowMat.color.setHex(t.shadow); shadowMat.opacity = t.shadowO;
-      sky.visible = night;
+      sky.visible = night; grass.visible = !night;
       renderer.setClearColor(0x000000, 0);
     };
 
