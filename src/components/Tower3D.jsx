@@ -285,7 +285,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
     const moon = new THREE.Sprite(moonMat); moon.scale.set(22, 22, 1); moon.position.set(-30, 14, -58); sky.add(moon);
     let isNight = false;
     const SKY = {
-      day:   { fog: 0xd3e4ff, hemiSky: 0xffffff, hemiGround: 0xa9bdf0, hemi: 1.7, sun: 0xfff0d6, sunI: 2.1, mountain: 0x6f86d8, mEm: 0x2b3f8f, mEmI: 0.25, road: 0xf5f7ff, plateau: 0xfff0d2, ground: 0x8fd49a, gEm: 0x000000, rim: 0x4f9a6b, rimGlow: 0xffffff, rimGlowI: 0.5, bar: 0x3d5bb8, cloud: 0xffffff, cloudO: 0.85, shadow: 0x1d2d66, shadowO: 0.28 },
+      day:   { fog: 0xd3e4ff, hemiSky: 0xffffff, hemiGround: 0xa9bdf0, hemi: 1.2, sun: 0xfff0d6, sunI: 1.5, mountain: 0x6f86d8, mEm: 0x2b3f8f, mEmI: 0.25, road: 0xf5f7ff, plateau: 0xfff0d2, ground: 0x8fd49a, gEm: 0x000000, rim: 0x4f9a6b, rimGlow: 0xffffff, rimGlowI: 0.5, bar: 0x3d5bb8, cloud: 0xffffff, cloudO: 0.85, shadow: 0x1d2d66, shadowO: 0.28 },
       night: { fog: 0x0a1330, hemiSky: 0x7f93e0, hemiGround: 0x141b46, hemi: 0.95, sun: 0xa9bcff, sunI: 0.7, mountain: 0x2a3a82, mEm: 0x16215a, mEmI: 0.35, road: 0x2b3a7c, plateau: 0x3a3470, ground: 0x2a6f95, gEm: 0x1a4d70, rim: 0x1e5372, rimGlow: 0x6fe0ff, rimGlowI: 1.3, bar: 0x9ab5ff, cloud: 0x7f8fd0, cloudO: 0.22, shadow: 0x000000, shadowO: 0.4 },
     };
     const applyTheme = (night) => {
