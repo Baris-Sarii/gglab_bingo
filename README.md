@@ -3,7 +3,7 @@
 GG Lab · Akdeniz Global Game Jam için **fotoğraf kanıtlı görev bingosu**. Katılımcılar QR kodu okutur,
 **adını ve ekibini yazar** (şifre, hesap yok) ve kartı açılır. Bir görevi yaptıklarında **"Yaptım"** derler;
 görev fotoğraf ya da video istiyorsa onu da **ilgili kutuya yüklerler**. Organizasyon ekibinden **görevli** rolündeki kişiler fotoğrafa bakıp gerçekten yapılıp
-yapılmadığını kontrol eder, onaylar ya da reddeder; kimin onayladığı kayda yazılır. Soldan sağa 5'li bir hattı **düz veya çapraz** tamamlayan
+yapılmadığını kontrol eder, onaylar ya da reddeder; kimin onayladığı kayda yazılır. 5'li bir hattı **yatay, dikey ya da çapraz** (her yönde) tamamlayan
 ve hattındaki tüm fotoğrafları onaylanan oyuncu kazananlar listesine girer.
 
 Sistem mantığı [huseyinceykel/icebreaker-bingo](https://github.com/huseyinceykel/icebreaker-bingo)
@@ -49,7 +49,8 @@ yayındaki sitede doğru adres çıkar.
 
 ## Tanıtım, avatar ve Bingo Kulesi
 
-- **İlk giriş:** QR'ı okutan ya da linki açan herkese 5 adımlık bir tanıtım açılır: hoş geldin, bingo kuralı (soldan sağa düz satır ve iki çapraz; dikey sütunlar sayılmaz, animasyonla gösterilir), görev türleri, kule, son adımda **avatar oluşturma** (48 karakter, 26 renk ve renk geçişi, 19 aksesuar (emoji değil, avatara göre çizilmiş vektör; kafaya, kulağa ya da göze tam oturur, her cihazda aynı görünür), 6 çerçeve şekli, 12 rozet; 🎲 rastgele) ve ad/ekip. İlk sürümdeki avatarlar aynen geçerlidir. Tanıtım tekrar açılabilir: giriş sayfasındaki "Nasıl oynanır?" ya da uygulamadaki **?** düğmesi.
+- **Kart dizilimi:** 25 görev öyle dizildi ki 12 hattın (5 satır, 5 sütun, 2 çapraz) **her birinde** her görev türünden en az bir görev (✋ görevli kontrolü, 📷 fotoğraf/ekran görüntüsü, 🎬 video) ve en az **2 SARI (Instagram story)** görev var. Yani oyuncu hangi yönde bingo yaparsa yapsın her türden görev yapmış ve en az 2 story paylaşmış olur. Birim testi bunu denetler (`src/tasks.js` sırası değişirse test uyarır). Ekran görüntüsü görevleri yalnızca 4 tane olduğu için fotoğrafla aynı tür sayılır. Bingo yolu 7 değil 12 hat olduğundan oyuncular bingoya daha çabuk ulaşır; ödül sayısını buna göre belirleyin.
+- **İlk giriş:** QR'ı okutan ya da linki açan herkese 5 adımlık bir tanıtım açılır: hoş geldin, bingo kuralı (5 satır, 5 sütun ve 2 çapraz, toplam 12 hat; animasyonla gösterilir), görev türleri, kule, son adımda **avatar oluşturma** (48 karakter, 26 renk ve renk geçişi, 19 aksesuar (emoji değil, avatara göre çizilmiş vektör; kafaya, kulağa ya da göze tam oturur, her cihazda aynı görünür), 6 çerçeve şekli, 12 rozet; 🎲 rastgele) ve ad/ekip. İlk sürümdeki avatarlar aynen geçerlidir. Tanıtım tekrar açılabilir: giriş sayfasındaki "Nasıl oynanır?" ya da uygulamadaki **?** düğmesi.
 - **Bingo Kulesi (🏰 Kule sekmesi):** herkes açabilir. Onaylanan her bingo hattı avatarı bir kat yukarı taşır. Kule **Başlangıç + 5 kat**; 5. kat zirve (5. bingodan sonraki hatlar kat eklemez). Katlar ve sıralama **canlı** güncellenir, biri bingo yapınca herkesin ekranında **kutlama** çıkar (aşağıya bakın). Kule **2D** (kat listesi) ya da **3D** gösterilebilir; seçim cihazda saklanır, varsayılan 2D.
 - **3D kule (kağıt bebek):** avatarlar kartondan kesilmiş figürler gibi katlarda durur, hep kameraya döner. Parmakla/fareyle çevrilir, iki parmakla yakınlaşılır; avatara dokununca ad, ekip ve sıra çıkar; **📍 Beni bul** kamerayı oyuncunun önüne getirir; **⟲ Ortala** (ya da kuleye çift dokunma/tıklama) bütün kuleyi yeniden tam kadraja alır. Dokunulmadan bırakılırsa kamera bir süre sonra (sahne modunda 5 sn, normalde 12 sn) kendiliğinden ana görünüme döner. Geçişler gerçek zamana bağlı, yavaş telefonda da yaklaşık 1 saniyede biter. Biri bingo yapınca avatarı bir üst kata zıplayarak çıkar. 3D kısmı yalnızca açılınca indirilir (~145 KB); 3D desteklemeyen cihazda düğme görünmez, hata olursa 2D'ye döner.
 - **📺 Sahne modu:** projeksiyon / büyük TV için. Kule sekmesinde düğmeye basınca tam ekran 3D kule kendiliğinden döner, yanında canlı sıralama durur; kutlamalar da bu ekranda görünür. Sahne bilgisayarında herhangi bir oyuncu ya da yönetim hesabıyla açılabilir.
@@ -118,7 +119,7 @@ oyuncu kartı açmadan panele girer; isterse **Kartım** sekmesinden katılım f
 | **Oyuncular** | Canlı skor tablosu (onaylı bingo zamanı → yüklenen bingo zamanı → onaylı görev sayısı). İsme tıklayınca oyuncunun kartı (görev adlarıyla). Gönderilmiş kutuya tıkla → incele / onayla / reddet. Gönderilmemiş **✋ görevli kontrolü** kutusuna tıkla → oyuncu “Yaptım” demese de **“Yerinde gördüm, onayla”** (SARI ise story'yi gördüm işareti şart; yönetici geri alabilir). Fotoğraf/video isteyen görevlerde oyuncunun yüklemesi beklenir. **CSV indir**. |
 | **Kazananlar** | Projeksiyon için büyük liste, tam ekran düğmesi. Yalnızca hattı tamamen onaylı oyuncular. Altında **🎁 Ödül masası**: oyuncunun ekranındaki 4 haneli kodu yaz (ya da adını ara), **Ödülü ver** → kayıt düşülür, oyuncunun ekranında "Ödülünü aldın ✓" görünür; aynı kişiye ikinci kez verilemez, yanlışlıkla verilen geri alınır. Ödül sayısı sınırlıysa sıra dışı kalanlar işaretlenir. |
 | **Görevler** | "Akdeniz GGJ kartını yükle" ile görseldeki 25 görev tek tıkla gelir. Görev ekle / düzenle / sil, SARI işareti, kanıt türü. |
-| **Ayarlar & QR** | **Ödül sayısı** (0 = her bingo yapana; doluysa kalan ödül kulede ve oyuncu kartında görünür). **Ekip listesi** (her satıra bir ekip; girilirse oyuncu ekibini listeden seçer, ekip başına üst sınır varsayılan 5, dolu ekip seçilemez). **🧹 Etkinlik sonrası temizlik**: tüm fotoğraf ve videoları siler, görev durumları ve sonuçlar kalır. **Yönetim şifresini değiştir**. Masalara asılacak **giriş QR kodu** (yazdır / PNG indir). Oyun açık/kapalı, başlangıç-bitiş saati, etkinlik adı, story etiketi, sütunların da bingo sayılması (varsayılan kapalı: kural "soldan sağa düz veya çapraz"). |
+| **Ayarlar & QR** | **Ödül sayısı** (0 = her bingo yapana; doluysa kalan ödül kulede ve oyuncu kartında görünür). **Ekip listesi** (her satıra bir ekip; girilirse oyuncu ekibini listeden seçer, ekip başına üst sınır varsayılan 5, dolu ekip seçilemez). **🧹 Etkinlik sonrası temizlik**: tüm fotoğraf ve videoları siler, görev durumları ve sonuçlar kalır. **Yönetim şifresini değiştir**. Masalara asılacak **giriş QR kodu** (yazdır / PNG indir). Oyun açık/kapalı, başlangıç-bitiş saati, etkinlik adı, story etiketi, sütunların da bingo sayılması (varsayılan **açık**: 12 hat; kapatılırsa yalnızca yatay ve çapraz). |
 
 ## Fotoğraf ve videolar nerede tutuluyor?
 
@@ -219,7 +220,7 @@ Konsoldan: `__test.signIn("admin@example.com", "Admin")`, yönlendirmeli akış�
 ## Testler
 
 ```bash
-npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (20 test)
+npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (21 test)
 npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (182 test)
 ```
 `npm run test:rules` kendi emülatörünü ayrı portlarda açar (`firebase.test.json`: 8180 / 9299); geliştirme emülatörü

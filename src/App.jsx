@@ -70,7 +70,9 @@ function Login({ settings, onAdmin, busy, setBusy, error, setError, note }) {
         <ol className="steps">
           <li><b>01</b><span><strong>Google hesabınla</strong> giriş yap, avatarını seç; 25 görevlik kartın açılsın. Kartın hesabında saklanır, telefon değişse de kaybolmaz.</span></li>
           <li><b>02</b><span>Görevi yap ve “Yaptım” de. Görev <strong>fotoğraf ya da video</strong> istiyorsa onu da ilgili kutuya yükle.</span></li>
-          <li><b>03</b><span>Görevliler kontrol edip onaylar. Soldan sağa 5'li bir hattı <strong>düz veya çapraz</strong> onaylat, ödülü kap!</span></li>
+          <li><b>03</b><span>Görevliler kontrol edip onaylar. {settings.columns
+            ? <>5'li bir hattı <strong>yatay, dikey ya da çapraz</strong>, istediğin yönde onaylat, ödülü kap! Her hatta her görev türünden biri ve en az 2 story görevi var.</>
+            : <>Soldan sağa 5'li bir hattı <strong>düz veya çapraz</strong> onaylat, ödülü kap!</>}</span></li>
         </ol>
         <p className="story-note"><i className="dot-story" /> <b>SARI</b> görevlerde Instagram'da <b>{settings.igTag}</b> etiketleyerek story paylaşma şartı vardır.</p>
 

@@ -35,7 +35,7 @@ try {
 const { DEFAULT_TASKS } = await import("../src/tasks.js");
 const SETTINGS = {
   eventName: "Akdeniz GGJ BINGO", eventInfo: "Global Game Jam · Akdeniz Üniversitesi", igTag: "@akdenizgamejam",
-  gameOpen: true, openAt: 0, closeAt: 0, columns: false, winnersCount: 10,
+  gameOpen: true, openAt: 0, closeAt: 0, columns: true, winnersCount: 10,
 };
 const project = get("VITE_FIREBASE_PROJECT_ID") || "demo-ggj-bingo";
 const fsBase = `http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents`;

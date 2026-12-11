@@ -8,13 +8,19 @@ export const INTRO_SEEN = "ggj-intro-seen";
 export const introSeen = () => { try { return localStorage.getItem(INTRO_SEEN) === "1"; } catch { return true; } };
 export const markIntroSeen = () => { try { localStorage.setItem(INTRO_SEEN, "1"); } catch { /* yok */ } };
 
-// 5x5 mini kart: once duz satir, sonra capraz, (sutunlar kapaliysa) sonra "sayilmaz" sutunu yanip soner
+// 5x5 mini kart: gecerli hatlar sirayla yanip soner (sutunlar kapaliysa "sayilmaz" sutunu da gosterilir)
 function RuleDemo({ columns }) {
-  const shows = [
+  const shows = columns ? [
+    { cells: [10, 11, 12, 13, 14], ok: true, label: "Yatay ✓ (soldan sağa ya da sağdan sola)" },
+    { cells: [1, 6, 11, 16, 21], ok: true, label: "Dikey ✓ (yukarıdan aşağı ya da aşağıdan yukarı)" },
+    { cells: [0, 6, 12, 18, 24], ok: true, label: "Çapraz ✓" },
+    { cells: [4, 8, 12, 16, 20], ok: true, label: "Öbür çapraz ✓" },
+    { cells: [3, 8, 13, 18, 23], ok: true, label: "Her sütun ve satır geçerli ✓" },
+  ] : [
     { cells: [10, 11, 12, 13, 14], ok: true, label: "Soldan sağa düz ✓" },
     { cells: [0, 6, 12, 18, 24], ok: true, label: "Çapraz ✓" },
     { cells: [4, 8, 12, 16, 20], ok: true, label: "Öbür çapraz ✓" },
-    columns ? { cells: [2, 7, 12, 17, 22], ok: true, label: "Dikey ✓" } : { cells: [2, 7, 12, 17, 22], ok: false, label: "Dikey sayılmaz ✕" },
+    { cells: [2, 7, 12, 17, 22], ok: false, label: "Dikey sayılmaz ✕" },
   ];
   const [k, setK] = useState(0);
   useEffect(() => { const t = setInterval(() => setK((x) => (x + 1) % shows.length), 1500); return () => clearInterval(t); }, [shows.length]);
@@ -71,6 +77,7 @@ export default function Intro({ settings, onGoogle, busy, error, onClose }) {
         <>
           <WinCondition columns={!!settings.columns} compact />
           <RuleDemo columns={!!settings.columns} />
+          {settings.columns && <p className="muted small">💡 Hangi hattı seçersen seç, içinde her görev türünden (✋ 📷 🎬) en az bir görev ve en az 2 <b>SARI</b> story görevi var. Yani her bingo biraz hareket, biraz fotoğraf, biraz video ve Instagram paylaşımı demek.</p>}
           <p className="muted small">Her bingo kulede bir kat demek: ne kadar çok hat, o kadar yüksek kat!</p>
         </>
       ),

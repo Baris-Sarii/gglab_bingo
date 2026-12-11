@@ -640,3 +640,5 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
 .field.bad input,.field.bad select{border-color:#ff5d6c;box-shadow:0 0 0 2px rgba(255,93,108,.25)}
 .missing-note{margin:.4rem 0 .2rem;padding:.5rem .7rem;border-radius:8px;background:rgba(255,93,108,.12);border:1px solid rgba(255,93,108,.4);color:#ffd0d5;font-size:.85rem}
 .person{display:grid;gap:.2rem}
+
+.win-cond small strong{color:#fff;font-weight:700;font-family:inherit;text-transform:none;letter-spacing:0;font-size:inherit}

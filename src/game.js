@@ -6,6 +6,7 @@ import {
   signInWithPopup, signInWithRedirect, getRedirectResult,
 } from "firebase/auth";
 import { ref as sref, uploadBytesResumable, deleteObject, getDownloadURL } from "firebase/storage";
+import { DEFAULT_SETTINGS } from "./settings";
 import { auth, db, storage, googleProvider, isOwnerUser, isPanelUser, normUsername, ADMIN_USERNAME, PANEL_EMAIL, VIDEO_UPLOAD, VIDEO_MAX_MB } from "./firebase";
 import { cleanUrl, cleanInstagram, towerProgress } from "./logic";
 import { kindOf } from "./tasks";
@@ -350,10 +351,10 @@ export async function syncTower(uid) {
       getDoc(doc(db, "users", uid)), getDoc(doc(db, "config", "settings")),
     ]);
     const claims = Object.fromEntries(claimSnap.docs.map((d) => [d.id, d.data()]));
-    const p = towerProgress(squares, claims, msOfClaim, { columns: !!setSnap.data()?.columns });
+    const p = towerProgress(squares, claims, msOfClaim, { columns: setSnap.data()?.columns ?? DEFAULT_SETTINGS.columns });
     const u = userSnap.data() || {};
     await setDoc(doc(db, "board", uid), {
-      name: cleanName(u.name || "Oyuncu").padEnd(2, "."), team: cleanTeam(u.team),
+      name: cleanName(u.nick || u.name || "Oyuncu").padEnd(2, "."), team: cleanTeam(u.team), // kulede takma ad
       lines: p.lines, lineTimes: p.lineTimes, approved: p.approved, updatedAt: serverTimestamp(),
     }, { merge: true });
     return p;

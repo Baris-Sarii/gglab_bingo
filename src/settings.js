@@ -6,7 +6,7 @@ export const DEFAULT_SETTINGS = {
   eventName: "Akdeniz GGJ BINGO",
   eventInfo: "Global Game Jam · Akdeniz Üniversitesi",
   igTag: "@akdenizgamejam",
-  gameOpen: true, openAt: 0, closeAt: 0, columns: false, winnersCount: 10,
+  gameOpen: true, openAt: 0, closeAt: 0, columns: true, winnersCount: 10,
   prizeCount: 0, // 0 = sinirsiz (her bingo yapana odul)
   teams: [],     // bossa ekip adi serbest yazilir
   teamMax: 5,
