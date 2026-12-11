@@ -21,6 +21,7 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
   const [ig, setIg] = useState(profile.instagram || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [cur, setCur] = useState(0); // acik adim
   const fileRef = useRef(null);
 
   useEffect(() => () => { if (photo?.preview) URL.revokeObjectURL(photo.preview); }, [photo]);
@@ -132,9 +133,69 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
     square.story && !story && "story paylaştım onayı",
   ].filter(Boolean);
 
+  // ---- Adimlar: yalnizca bu gorevin gerektirdikleri, sirayla acilir ----
+  const igClean = cleanInstagram(ig);
+  const proofName = kind === "shot" ? "Ekran görüntüsü" : wantsVideo ? "Video" : "Fotoğraf";
+  const steps = [];
+  if (wantsPhoto || videoFileMode) steps.push({ key: "proof", title: proofName, required: true, done: !!(photo || video), summary: `${proofName} eklendi` });
+  if (wantsVideo && !VIDEO_UPLOAD) steps.push({ key: "link", title: "Video bağlantısı", required: false, done: !!videoUrl.trim(), summary: videoUrl.trim() });
+  if (square.story) steps.push({ key: "story", title: "Instagram story", required: true, done: !!igClean && story, summary: `@${igClean} · story paylaşıldı` });
+  steps.push({ key: "note", title: "Not", required: false, done: !!note.trim(), summary: note.trim() });
+  const total = steps.length + 1; // son adim: gonder
+  const at = Math.min(cur, steps.length);
+  const isLast = at === steps.length;
+  const next = () => { setErr(""); setCur((c) => Math.min(c + 1, steps.length)); };
+  const onFormSubmit = (e) => { if (!isLast) { e.preventDefault(); if (steps[at].done || !steps[at].required) next(); return; } submit(e); };
+
+  const stepBody = (k) => {
+    if (k === "proof") return (
+      <>
+        {videoFileMode && (
+          <p className="limit-note">🎬 Video en fazla <b>{fmtDuration(VIDEO_MAX_SEC)}</b> ve <b>{VIDEO_MAX_MB} MB</b> olabilir.
+            Daha uzunsa telefonunda kırpıp tekrar seç.</p>
+        )}
+        <input ref={fileRef} type="file" accept={wantsVideo ? "video/*" : "image/*"} hidden onChange={pick} />
+        <button type="button" className={`drop ${photo || video ? "has" : ""}`} onClick={() => fileRef.current?.click()} disabled={prep || busy}>
+          {photo ? <img src={photo.preview} alt="Seçilen fotoğraf" />
+            : video ? <video src={video.preview} muted playsInline controls onClick={(e) => e.preventDefault()} />
+              : <span>{prep ? "Hazırlanıyor…" : wantsVideo
+                ? <>🎬 <b>Video ekle</b><small>Kamerayla çek ya da galeriden seç · en fazla {fmtDuration(VIDEO_MAX_SEC)} / {VIDEO_MAX_MB} MB</small></>
+                : <>📷 <b>{kind === "shot" ? "Ekran görüntüsü ekle" : "Fotoğraf ekle"}</b><small>Kamerayla çek ya da galeriden seç</small></>}</span>}
+        </button>
+        {(photo || video) && <button type="button" className="link small" disabled={busy} onClick={() => fileRef.current?.click()}>{wantsVideo ? "Videoyu değiştir" : "Fotoğrafı değiştir"}</button>}
+      </>
+    );
+    if (k === "link") return (
+      <label className="field">
+        <span>Video bağlantısı <em>(isteğe bağlı)</em></span>
+        <input type="url" inputMode="url" placeholder="https://… (Drive, YouTube, Instagram)" value={videoUrl}
+          onChange={(e) => setVideoUrl(e.target.value)} />
+        <small className="muted">Bağlantı yoksa atla, görevli videoyu senden yerinde ister.</small>
+      </label>
+    );
+    if (k === "story") return (
+      <div className="story-box">
+        <label className="field">
+          <span>Instagram kullanıcı adın <b className="req">*</b></span>
+          <input placeholder="kullaniciadi" value={ig} autoCapitalize="none" autoComplete="off" onChange={(e) => setIg(e.target.value)} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={story} onChange={(e) => setStory(e.target.checked)} />
+          <span>Bu görevi Instagram'da <b>{settings.igTag}</b> etiketleyerek story olarak paylaştım.</span>
+        </label>
+      </div>
+    );
+    return (
+      <label className="field">
+        <span>Not <em>(isteğe bağlı)</em></span>
+        <input maxLength={280} placeholder="Masa numarası, kimlerle yaptın…" value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+    );
+  };
+
   return (
     <Modal onClose={onClose}>
-      <form onSubmit={submit}>
+      <form onSubmit={onFormSubmit}>
         {head}
         {!open ? <p className="closed">{blocked ? "Hesabın askıya alındığı için görev gönderemezsin. Bir yanlışlık olduğunu düşünüyorsan organizasyon masasına başvur." : "Oyun şu an kapalı, görev gönderilemez."}</p> : (
           <>
@@ -142,65 +203,51 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
               <div className="no-proof">✋ Bu görev için <b>fotoğraf ya da video gerekmiyor</b>. Görevi yap, “Yaptım” de;
                 görevli yanına gelip ya da gördüğüyle kontrol edip onaylayacak.</div>
             )}
-
-            {videoFileMode && (
-              <p className="limit-note">🎬 Video en fazla <b>{fmtDuration(VIDEO_MAX_SEC)}</b> ve <b>{VIDEO_MAX_MB} MB</b> olabilir.
-                Daha uzunsa telefonunda kırpıp tekrar seç.</p>
-            )}
-            {(wantsPhoto || videoFileMode) && (
-              <>
-                <input ref={fileRef} type="file" accept={wantsVideo ? "video/*" : "image/*"} hidden onChange={pick} />
-                <button type="button" className={`drop ${photo || video ? "has" : ""}`} onClick={() => fileRef.current?.click()} disabled={prep || busy}>
-                  {photo ? <img src={photo.preview} alt="Seçilen fotoğraf" />
-                    : video ? <video src={video.preview} muted playsInline controls onClick={(e) => e.preventDefault()} />
-                      : <span>{prep ? "Hazırlanıyor…" : wantsVideo
-                        ? <>🎬 <b>Video ekle</b><small>Kamerayla çek ya da galeriden seç · en fazla {fmtDuration(VIDEO_MAX_SEC)} / {VIDEO_MAX_MB} MB</small></>
-                        : <>📷 <b>{kind === "shot" ? "Ekran görüntüsü ekle" : "Fotoğraf ekle"}</b><small>Kamerayla çek ya da galeriden seç</small></>}</span>}
-                </button>
-                {(photo || video) && <button type="button" className="link small" disabled={busy} onClick={() => fileRef.current?.click()}>{wantsVideo ? "Videoyu değiştir" : "Fotoğrafı değiştir"}</button>}
-                {progress != null && <div className="upbar" aria-label="Yükleniyor"><i style={{ width: `${Math.round(progress * 100)}%` }} /></div>}
-              </>
-            )}
-
-            {wantsVideo && !VIDEO_UPLOAD && (
-              <label className="field">
-                <span>Video bağlantısı <em>(isteğe bağlı)</em></span>
-                <input type="url" inputMode="url" placeholder="https://… (Drive, YouTube, Instagram)" value={videoUrl}
-                  onChange={(e) => setVideoUrl(e.target.value)} />
-                <small className="muted">Bağlantı yoksa “Yaptım” de, görevli videoyu senden yerinde ister.</small>
-              </label>
-            )}
-
-            <label className="field">
-              <span>Not <em>(isteğe bağlı)</em></span>
-              <input maxLength={280} placeholder="Masa numarası, kimlerle yaptın…" value={note} onChange={(e) => setNote(e.target.value)} />
-            </label>
-
-            {square.story && (
-              <div className="story-box">
-                <label className="field">
-                  <span>Instagram kullanıcı adın <b className="req">*</b></span>
-                  <input placeholder="kullaniciadi" value={ig} autoCapitalize="none" autoComplete="off"
-                    onChange={(e) => setIg(e.target.value)} />
-                </label>
-                <label className="check">
-                  <input type="checkbox" checked={story} onChange={(e) => setStory(e.target.checked)} />
-                  <span>Bu görevi Instagram'da <b>{settings.igTag}</b> etiketleyerek story olarak paylaştım.</span>
-                </label>
-              </div>
-            )}
+            <p className="ts-count">Adım {at + 1} / {total}</p>
+            <ol className="ts-list">
+              {steps.map((st, i) => {
+                const state = i < at ? "done" : i === at ? "open" : "locked";
+                return (
+                  <li key={st.key} className={`ts ${state}`}>
+                    <button type="button" className="ts-head" disabled={state === "locked" || busy} onClick={() => state === "done" && setCur(i)}
+                      aria-expanded={state === "open"}>
+                      <span className="ts-num">{state === "done" && st.done ? "✓" : i + 1}</span>
+                      <span className="ts-title">{st.title}</span>
+                      {state === "done" && <small className="ts-sum">{st.done ? st.summary : "Atlandı"}</small>}
+                      {!st.required && state !== "done" && <small className="ts-sum">isteğe bağlı</small>}
+                    </button>
+                    {state === "open" && (
+                      <div className="ts-body">
+                        {stepBody(st.key)}
+                        <button type="button" className="ts-next" onClick={next} disabled={prep || busy || (st.required && !st.done)}>
+                          {!st.required && !st.done ? "Atla" : "Devam"} <i>→</i>
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+              <li className={`ts ${isLast ? "open" : "locked"}`}>
+                <div className="ts-head static">
+                  <span className="ts-num">{total}</span>
+                  <span className="ts-title">Gönder</span>
+                </div>
+                {isLast && <p className="ts-final muted small">Her şey hazır. Görevli kontrol edip onaylayacak.</p>}
+              </li>
+            </ol>
           </>
         )}
         {err && <p className="error">{err}</p>}
-        {open && <MissingNote items={missList} />}
+        {open && isLast && <MissingNote items={missList} />}
         <div className="row">
           <CutButton type="button" variant="ghost" onClick={onClose} disabled={busy}>Vazgeç</CutButton>
-          {open && (
+          {open && isLast && (
             <CutButton variant="light" disabled={busy || prep || missing || storyMissing}>
               {busy ? (progress != null ? `Yükleniyor %${Math.round(progress * 100)}` : "Gönderiliyor…") : "Yaptım! Onaya gönder"} <i>→</i>
             </CutButton>
           )}
         </div>
+        {progress != null && <div className="upbar" aria-label="Yükleniyor"><i style={{ width: `${Math.round(progress * 100)}%` }} /></div>}
       </form>
     </Modal>
   );
