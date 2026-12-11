@@ -19,9 +19,13 @@ function accImage(i) {
 // 3D "kagit bebek" kule: 2D avatarlar karton figur gibi katlarda durur, hep kameraya doner.
 // Telefonda parmakla cevrilir; sahne modunda kendiliginden doner.
 
-const FLOOR_H = 2.3;      // katlar arasi yukseklik
-const R = 4.3;            // kat yaricapi
-const CORE = 1.1;         // orta sutun
+const FLOOR_H = 2.3;      // bir tam tur = bir kat yukseklik
+const CR0 = 3.6;          // dagin taban yaricapi
+const CR1 = 0.9;          // dagin tepe yaricapi
+const W = 2.4;            // yolun genisligi
+const R = CR0 + W;        // en dis yaricap (kamera ve etiketler icin)
+const LANES = [-0.7, 0, 0.7];
+const coneR = (y, top) => CR0 + (CR1 - CR0) * Math.min(1, y / top);
 const EMOJI = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
 const DISPLAY = "'Oswald','Bebas Neue',Impact,sans-serif";
 
@@ -104,10 +108,25 @@ function textSprite(text, { size = 0.5, color = "#fff", bg = null, bold = true }
   return sp;
 }
 
-// Bir kattaki kisileri halkalara yerlestir (ic halka dolunca dis halka)
-function slots(count) {
-  const rings = [2.7, 3.65, 1.85];
-  const gap = count > 60 ? 0.62 : 0.85;
+// Spiral yol: kat n = yolun n. turu. Kisiler turun icinde 3 seritte, sirayla dizilir; en ust kat zirve platosu.
+function placeOn(n, i, count, floors) {
+  const top = floors * FLOOR_H;
+  if (n >= floors) {
+    const p = slotsTop(count)[i];
+    return [p[0], top + 0.02, p[1]];
+  }
+  const lanes = LANES.length, lane = i % lanes, k = Math.floor(i / lanes);
+  const per = Math.max(1, Math.ceil(count / lanes));
+  const t = n + 0.07 + 0.86 * ((k + lane / lanes) / per);
+  const y = t * FLOOR_H, ang = t * Math.PI * 2;
+  const r = coneR(y, top) + W / 2 + LANES[lane];
+  return [Math.cos(ang) * r, y + 0.02, Math.sin(ang) * r];
+}
+
+// Zirve platosunda halkalar
+function slotsTop(count) {
+  const rings = [1.1, 2.0, 2.8];
+  const gap = 0.8;
   const out = [];
   let left = count;
   for (const r of rings) {
@@ -168,33 +187,55 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     const sun = new THREE.DirectionalLight(0xffe0c0, 1.6); sun.position.set(6, 14, 8); scene.add(sun);
     const rim = new THREE.PointLight(0xf47c20, 30, 30); rim.position.set(0, towerTop + 3, 0); scene.add(rim);
 
-    // ---- Kule: katlar, orta sutun, direkler, cati ----
+    // ---- Dag + sarmal yol: her kat bir tur, en ustte zirve platosu ----
     const disposables = [];
     const mat = (c, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0.1, ...extra }); disposables.push(m); return m; };
     const geo = (g) => { disposables.push(g); return g; };
     const tower = new THREE.Group(); scene.add(tower);
-    for (let n = 0; n <= floors; n++) {
-      const top = n === floors;
-      const y = n * FLOOR_H;
-      const slab = new THREE.Mesh(geo(new THREE.CylinderGeometry(R, R * (n === 0 ? 1.05 : 0.98), 0.28, 48)),
-        mat(n === 0 ? 0x1b2b5c : top ? 0x3a2a63 : 0x22346e));
-      slab.position.y = y - 0.14; tower.add(slab);
-      const edge = new THREE.Mesh(geo(new THREE.TorusGeometry(R, 0.05, 8, 64)),
-        mat(top ? 0xffc94d : 0xf47c20, { emissive: top ? 0xffc94d : 0xf47c20, emissiveIntensity: top ? 1.2 : 0.6 }));
-      edge.rotation.x = Math.PI / 2; edge.position.y = y; tower.add(edge);
-      if (n < floors) {
-        for (let k = 0; k < 6; k++) {
-          const ang = (k / 6) * Math.PI * 2 + 0.26;
-          const p = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.07, 0.07, FLOOR_H, 8)), mat(0x4d7cff, { emissive: 0x4d7cff, emissiveIntensity: 0.25, transparent: true, opacity: 0.55 }));
-          p.position.set(Math.cos(ang) * (R - 0.15), y + FLOOR_H / 2, Math.sin(ang) * (R - 0.15)); tower.add(p);
-        }
-      }
+    const mountain = new THREE.Mesh(geo(new THREE.CylinderGeometry(CR1, CR0, towerTop, 56, 1)), mat(0x16295a, { emissive: 0x0f1d44, emissiveIntensity: 0.5, roughness: 0.9 }));
+    mountain.position.y = towerTop / 2; tower.add(mountain);
+    // sarmal yol (ust yuzey, alt yuzey, dis duvar)
+    const N = floors * 72;
+    const pos = [], idx = [];
+    const ring = (t) => { const y = t * FLOOR_H, a = t * Math.PI * 2, r0 = coneR(y, towerTop), r1 = r0 + W; return { y, c: Math.cos(a), sn: Math.sin(a), r0, r1 }; };
+    for (let i = 0; i <= N; i++) {
+      const q = ring(i / 72);
+      pos.push(q.r0 * q.c, q.y, q.r0 * q.sn, q.r1 * q.c, q.y, q.r1 * q.sn, q.r0 * q.c, q.y - 0.22, q.r0 * q.sn, q.r1 * q.c, q.y - 0.22, q.r1 * q.sn);
     }
-    const core = new THREE.Mesh(geo(new THREE.CylinderGeometry(CORE, CORE * 1.1, towerTop + 0.4, 24)), mat(0x10214d, { emissive: 0x24366e, emissiveIntensity: 0.35 }));
-    core.position.y = towerTop / 2; tower.add(core);
-    const roof = new THREE.Mesh(geo(new THREE.ConeGeometry(R * 0.55, 2.2, 6)), mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.25 }));
-    roof.position.y = towerTop + 1.25; tower.add(roof);
-    const crown = textSprite("👑", { size: 1.6, bold: false }); crown.position.y = towerTop + 3.2; tower.add(crown);
+    for (let i = 0; i < N; i++) {
+      const o = i * 4, n = (i + 1) * 4;
+      idx.push(o, n, o + 1, o + 1, n, n + 1);              // ust
+      idx.push(o + 2, o + 3, n + 2, o + 3, n + 3, n + 2);  // alt
+      idx.push(o + 1, n + 1, o + 3, o + 3, n + 1, n + 3);  // dis duvar
+    }
+    const rg = geo(new THREE.BufferGeometry());
+    rg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
+    const road = new THREE.Mesh(rg, mat(0x2b4290, { side: THREE.DoubleSide, roughness: 0.8 })); tower.add(road);
+    // yolun iki kenarinda parlayan seritler
+    const edgeMat = mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.7 });
+    for (const side of [0, 1]) {
+      const pts = [];
+      for (let i = 0; i <= N; i++) { const q = ring(i / 72); const r = side ? q.r1 : q.r0 + 0.05; pts.push(new THREE.Vector3(r * q.c, q.y + 0.03, r * q.sn)); }
+      tower.add(new THREE.Mesh(geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), N * 2, 0.045, 6, false)), edgeMat));
+    }
+    // kat gecis cizgileri (her turun basinda yolu enine kesen parlak serit)
+    for (let n = 0; n <= floors; n++) {
+      const y = n * FLOOR_H, r0 = n === floors ? 0.2 : coneR(y, towerTop);
+      const bar = new THREE.Mesh(geo(new THREE.BoxGeometry(n === floors ? 2 * (r0 + W) : W, 0.05, 0.12)),
+        mat(n === floors ? 0xffc94d : 0xffffff, { emissive: n === floors ? 0xffc94d : 0xffffff, emissiveIntensity: 0.5, transparent: true, opacity: 0.8 }));
+      if (n < floors) bar.position.set(r0 + W / 2, y + 0.04, 0); else bar.position.set(0, y + 0.06, 0);
+      tower.add(bar);
+    }
+    // zirve platosu
+    const plateau = new THREE.Mesh(geo(new THREE.CylinderGeometry(coneR(towerTop, towerTop) + W, coneR(towerTop, towerTop) + W + 0.1, 0.3, 48)), mat(0x3a2a63));
+    plateau.position.y = towerTop - 0.15; tower.add(plateau);
+    const crownEdge = new THREE.Mesh(geo(new THREE.TorusGeometry(coneR(towerTop, towerTop) + W, 0.06, 8, 64)), mat(0xffc94d, { emissive: 0xffc94d, emissiveIntensity: 1.2 }));
+    crownEdge.rotation.x = Math.PI / 2; crownEdge.position.y = towerTop; tower.add(crownEdge);
+    const pole = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8)), mat(0xdddddd));
+    pole.position.y = towerTop + 1.3; tower.add(pole);
+    const flag = new THREE.Mesh(geo(new THREE.PlaneGeometry(1.3, 0.8)), mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.4, side: THREE.DoubleSide }));
+    flag.position.set(0.65, towerTop + 2.2, 0); tower.add(flag);
+    const crown = textSprite("👑", { size: 1.4, bold: false }); crown.position.y = towerTop + 3.6; tower.add(crown);
     const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(R * 2.6, 48)), mat(0x0c1638, { transparent: true, opacity: 0.9 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; scene.add(ground);
 
@@ -216,7 +257,6 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     function update(byFloorNow, meId) {
       const seen = new Set();
       byFloorNow.forEach((list, n) => {
-        const pos = slots(list.length);
         list.forEach((p, i) => {
           seen.add(p.uid);
           const key = JSON.stringify(p.avatar || null) + p.name;
@@ -228,7 +268,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
             const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.rotation.x = -Math.PI / 2;
             scene.add(sprite); scene.add(shadow);
             o = { sprite, shadow, phase: Math.random() * 6.28, target: new THREE.Vector3() };
-            sprite.position.set(pos[i][0], n * FLOOR_H, pos[i][1]);
+            { const q = placeOn(n, i, list.length, floors); sprite.position.set(q[0], q[1], q[2]); }
             people.set(p.uid, o);
           } else if (o.key !== key) {
             o.sprite.material.map = avatarTexture(p.avatar, p.name); o.sprite.material.needsUpdate = true;
@@ -236,7 +276,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
           o.key = key; o.p = p; o.me = p.uid === meId;
           const sc = o.me ? 1.25 : list.length > 40 ? 0.78 : 0.95;
           o.sprite.scale.set(sc * 0.8, sc, 1);
-          o.target.set(pos[i][0], n * FLOOR_H, pos[i][1]);
+          { const q = placeOn(n, i, list.length, floors); o.target.set(q[0], q[1], q[2]); }
           o.sprite.userData.uid = p.uid;
         });
       });
@@ -290,7 +330,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       camera.updateProjectionMatrix();
       // butun kule ve soldaki kat etiketleri sigsin: dar ekranda kamera geri cekilir
       const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const fit = Math.max((towerTop + 5) / 2 / tan, (R + 2.6) / (tan * camera.aspect)) * 1.02;
+      const fit = Math.max((towerTop + 5) / 2 / tan, (R + 2.6) / (tan * camera.aspect)) * 1.1;
       controls.maxDistance = Math.max(30, fit * 1.4);
       controls.minDistance = Math.min(7, fit * 0.5);
       home.dist = fit;
@@ -357,12 +397,12 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       for (const o of people.values()) {
         const sp = o.sprite.position;
         sp.x += (o.target.x - sp.x) * 0.06; sp.z += (o.target.z - sp.z) * 0.06;
-        const climbing = Math.abs(o.target.y - sp.y) > 0.05;
+        const climbing = Math.abs(o.target.y - sp.y) > 0.4;
         sp.y += (o.target.y - sp.y) * (climbing ? 0.035 : 0.2);
         const bob = climbing ? Math.abs(Math.sin(t * 9)) * 0.3 : Math.abs(Math.sin(t * 2.2 + o.phase)) * 0.06;
         o.sprite.position.y = sp.y; o.sprite.center.y = 0.02 - bob / o.sprite.scale.y;
         o.sprite.material.rotation = Math.sin(t * 1.6 + o.phase) * 0.045; // kartonun hafif sallanmasi
-        o.shadow.position.set(sp.x, Math.round(o.target.y / FLOOR_H) * FLOOR_H + 0.02, sp.z);
+        o.shadow.position.set(sp.x, o.target.y + 0.02, sp.z);
         if (o.me) {
           meRing.position.set(sp.x, o.shadow.position.y + 0.01, sp.z);
           meRing.scale.setScalar(1 + Math.sin(t * 4) * 0.08);
