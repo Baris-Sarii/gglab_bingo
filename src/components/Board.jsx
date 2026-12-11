@@ -7,7 +7,7 @@ import TaskModal from "./TaskModal";
 import { prizeCode, updateProfile, profileMissing } from "../game";
 import { firstBingoOrder } from "../prizes";
 import { Avatar, AvatarPicker, validAvatar, randomAvatar } from "./Avatar";
-import { Modal, CutButton, WinCondition, PersonFields, MissingNote } from "./ui";
+import { Modal, CutButton, PersonFields, MissingNote } from "./ui";
 import { kindOf } from "../tasks";
 
 const VIEW_KEY = "ggj-board-view";
@@ -184,7 +184,6 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
 
       {blocked && <p className="blocked-note" role="alert">🚫 Hesabın bir görevli tarafından askıya alındı: yeni görev gönderemezsin ve kulede görünmezsin.
         Bir yanlışlık olduğunu düşünüyorsan organizasyon masasına başvur.</p>}
-      <WinCondition columns={!!settings.columns} />
 
       <div className="view-bar">
         <span className="view-hint"><i className="dot-story" /> Sarı görevlerde story paylaşımı gerekir</span>
