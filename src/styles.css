@@ -696,3 +696,20 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
   .grid:not(.small) .cell .ico{font-size:1.75rem}
   .grid:not(.small) .cell .ttl{font-size:.7rem;line-height:1.18}
 }
+
+/* Sahne modu: tam ekran (tam ekran API'si olmayan telefonlarda da) ust cubugu ve sekmeleri kaplayan parlak sahne */
+.tower-page.stage{position:fixed;inset:0;z-index:120;height:100dvh;overflow:auto;padding:16px 20px calc(16px + env(safe-area-inset-bottom));align-content:start;
+  background:
+    radial-gradient(900px 500px at 10% -5%,rgba(244,124,32,.28),transparent 60%),
+    radial-gradient(700px 500px at 95% 10%,rgba(122,170,255,.3),transparent 60%),
+    radial-gradient(800px 600px at 50% 110%,rgba(139,92,246,.32),transparent 62%),
+    linear-gradient(180deg,var(--bg),var(--bg-2))}
+.tower-page.stage .tower3d{height:calc(100dvh - 150px);min-height:360px}
+.tower-page.stage .ranking{max-height:calc(100dvh - 150px)}
+.tower-page.stage .stage-exit{position:sticky;top:0;z-index:5;padding:8px 14px;border:1px solid var(--accent);border-radius:4px 12px 4px 12px;background:rgba(244,124,32,.18);color:var(--text)}
+@media (max-width:860px){
+  .tower-page.stage{padding:10px 12px calc(14px + env(safe-area-inset-bottom))}
+  .tower-page.stage .tower-head p.muted{display:none}
+  .tower-page.stage .tower3d{height:min(calc(100dvh - 120px),580px);min-height:340px}
+  .tower-page.stage .ranking{max-height:none}
+}

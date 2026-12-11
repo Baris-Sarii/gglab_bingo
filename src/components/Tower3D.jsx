@@ -334,6 +334,8 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       controls.maxDistance = Math.max(30, fit * 1.4);
       controls.minDistance = Math.min(7, fit * 0.5);
       home.dist = fit;
+      // sis kamera uzakligina gore ayarlanir: dar/uzun ekranda kamera geri cekilince kule sisin icinde kararmasin
+      scene.fog.near = Math.max(26, fit + R + 6); scene.fog.far = scene.fog.near + 26;
       goHome(true); // boyut degisince (telefon dondu, tam ekran) kule yeniden tam sigar
     };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();

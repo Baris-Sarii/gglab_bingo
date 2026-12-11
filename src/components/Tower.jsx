@@ -116,6 +116,8 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
     setStage(true);
     el.requestFullscreen?.().catch(() => {});
   };
+  // Sahne modu tam ekran API'si olmayan telefonlarda da tum sayfayi kaplasin: sayfa kaydirmasi kilitlenir
+  useEffect(() => { document.body.classList.toggle("noscroll", stage); return () => document.body.classList.remove("noscroll"); }, [stage]);
   useEffect(() => {
     const on = () => { if (!document.fullscreenElement) setStage(false); };
     document.addEventListener("fullscreenchange", on);
@@ -146,7 +148,7 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
               <button type="button" className={view === "3d" ? "on" : ""} aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
             </div>
           )}
-          <button type="button" className="link small" onClick={toggleStage}>{stage ? "✕ Sahne modundan çık" : "📺 Sahne modu"}</button>
+          <button type="button" className={`link small ${stage ? "stage-exit" : ""}`} onClick={toggleStage}>{stage ? "✕ Sahne modundan çık" : "📺 Sahne modu"}</button>
         </div>
       </div>
 
