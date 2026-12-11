@@ -77,7 +77,7 @@ export default function Intro({ settings, onGoogle, busy, error, onClose }) {
         <>
           <WinCondition columns={!!settings.columns} compact />
           <RuleDemo columns={!!settings.columns} />
-          {settings.columns && <p className="muted small">💡 Hangi hattı seçersen seç, içinde her görev türünden (✋ 📷 🎬) en az bir görev ve en az 2 <b>SARI</b> story görevi var. Yani her bingo biraz hareket, biraz fotoğraf, biraz video ve Instagram paylaşımı demek.</p>}
+          {settings.columns && <p className="muted small">💡 Hangi hattı seçersen seç, içinde 5 kategorinin (Kodsal, Ekipsel, Icebreaker, Video Challenge, Sosyal Medya) her birinden tam bir görev ve en az 2 <b>SARI</b> story görevi var. Yani her bingo biraz kod, biraz ekip, biraz tanışma, biraz hareket ve Instagram paylaşımı demek.</p>}
           <p className="muted small">Her bingo kulede bir kat demek: ne kadar çok hat, o kadar yüksek kat!</p>
         </>
       ),

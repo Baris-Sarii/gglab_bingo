@@ -220,7 +220,7 @@ export function WinCondition({ columns = false, compact = false }) {
         {columns ? <>
           <b>5'li bir hattı yatay, dikey ya da çapraz tamamla, sürpriz ödülü kazan!</b>
           <small>Her yön geçerli: soldan sağa, sağdan sola, yukarıdan aşağı, aşağıdan yukarı ya da çapraz (5 satır, 5 sütun, 2 çapraz; toplam 12 hat).{" "}
-            {!compact && <>Kart, <strong>her hatta her görev türünden</strong> (✋ görevli kontrolü, 📷 fotoğraf/ekran görüntüsü, 🎬 video) en az bir görev ve en az <strong>2 SARI Instagram story görevi</strong> olacak şekilde dizildi. </>}
+            {!compact && <>Kart, <strong>her hatta 5 kategorinin (Kodsal, Ekipsel, Icebreaker, Video Challenge, Sosyal Medya) her birinden</strong> tam bir görev ve en az <strong>2 SARI Instagram story görevi</strong> olacak şekilde dizildi. </>}
             Hattaki 5 görevin hepsi onaylanınca bingo olur.</small>
         </> : <>
           <b>Soldan sağa 5'li bir hattı düz veya çapraz olarak tamamla, sürpriz ödülü kazan!</b>

@@ -6,7 +6,7 @@ import {
   bingoLines, findBingos, cardsToBingo, firstBingoAt, isGameOpen, score, pad4,
   cleanUrl, cleanInstagram, scoreboard, winners, toCsv, gridCols, towerProgress, towerFloors, rankTower, reviewPriority,
 } from "../src/logic.js";
-import { DEFAULT_TASKS, kindOf, needsImage } from "../src/tasks.js";
+import { DEFAULT_TASKS, CATEGORIES, kindOf, needsImage } from "../src/tasks.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("  ✓", name); };
@@ -92,15 +92,13 @@ t("varsayilan kart: 25 gorev, 11 SARI, 5x5", () => {
   assert.equal(DEFAULT_TASKS.filter((x) => x.story).length, 11);
   assert.equal(new Set(DEFAULT_TASKS.map((x) => x.id)).size, 25);
   for (const x of DEFAULT_TASKS) assert.ok(x.title.length <= 28 && x.text && ["none", "photo", "shot", "video"].includes(x.kind));
-  // kanit yalnizca gorev metni istiyorsa: 5 kanitsiz (gorevli bakar), 6 video, 14 fotograf/ekran goruntusu
-  const by = (k) => DEFAULT_TASKS.filter((x) => x.kind === k).map((x) => x.order + 1);
-  assert.deepEqual(by("none"), [5, 7, 14, 18, 21]);
-  assert.deepEqual(by("video"), [2, 8, 9, 15, 16, 25]);
+  const by = (k) => DEFAULT_TASKS.filter((x) => x.kind === k).length;
+  assert.deepEqual([by('none'), by('photo'), by('shot'), by('video')], [2, 10, 4, 9]);
   assert.equal(DEFAULT_TASKS.filter((x) => needsImage(x)).length, 14);
-  assert.equal(kindOf({}), "photo");
-  assert.equal(kindOf({ kind: "tuhaf" }), "photo");
-  // SARI (story) kutular, yeni dizilimde (1-tabanli)
-  assert.deepEqual(DEFAULT_TASKS.filter((x) => x.story).map((x) => x.order + 1), [3, 5, 6, 10, 11, 12, 13, 17, 19, 24, 25]);
+  assert.equal(kindOf({}), 'photo');
+  assert.equal(kindOf({ kind: 'tuhaf' }), 'photo');
+  // 5 kategori x 5 gorev (ggj 27 bingo.docx)
+  for (const c of CATEGORIES) assert.equal(DEFAULT_TASKS.filter((x) => x.cat === c).length, 5, c);
 });
 console.log(`\n${n} birim testi gecti.`);t("kule: onayli hat = kat, zaman = hattin son gonderimi", () => {
   const sq = Array.from({ length: 25 }, (_, i) => ({ id: "s" + i }));
@@ -150,16 +148,15 @@ t("avatar: sinirlar kurallarla ayni, eski avatarlar gecerli, rastgele hep gecerl
   for (let i = 0; i < 200; i++) assert.ok(AV.validAvatar(AV.randomAvatar()));
   assert.equal(AV.AV_FACES.slice(0, 16).join(""), "🦊🐱🐼🐸🐙🦉🐧🦄🐲🤖👾👽🐵🐯🐨🦖");
 });
-t("varsayilan kart: 12 hattin her birinde her tur (gorevli, gorsel, video) ve en az 2 story", () => {
+t("varsayilan kart: 12 hattin her birinde her kategoriden tam bir gorev ve en az 2 story", () => {
   assert.equal(DEFAULT_TASKS.length, 25);
-  const cls = (sq) => (kindOf(sq) === "none" ? "none" : kindOf(sq) === "video" ? "video" : "img");
   const lines = [];
   for (let r = 0; r < 5; r++) lines.push([0, 1, 2, 3, 4].map((c) => r * 5 + c));
   for (let c = 0; c < 5; c++) lines.push([0, 1, 2, 3, 4].map((r) => r * 5 + c));
   lines.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
   for (const l of lines) {
     const ts = l.map((i) => DEFAULT_TASKS[i]);
-    for (const k of ["none", "img", "video"]) assert.ok(ts.some((x) => cls(x) === k), `hat ${l} : ${k} yok`);
+    assert.equal(new Set(ts.map((x) => x.cat)).size, 5, `hat ${l} : kategori tekrari`);
     assert.ok(ts.filter((x) => x.story).length >= 2, `hat ${l} : 2'den az story`);
   }
   assert.equal(bingoLines(25, { columns: true }).length, 12);

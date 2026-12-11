@@ -639,7 +639,7 @@ function Settings({ settings }) {
         <label className="field"><span>Başlangıç (isteğe bağlı)</span><input type="datetime-local" value={toLocal(f.openAt)} onChange={(e) => setF({ ...f, openAt: fromLocal(e.target.value) })} /></label>
         <label className="field"><span>Bitiş (isteğe bağlı)</span><input type="datetime-local" value={toLocal(f.closeAt)} onChange={(e) => setF({ ...f, closeAt: fromLocal(e.target.value) })} /></label>
       </div>
-      <label className="check"><input type="checkbox" checked={f.columns} onChange={set("columns")} /><span>Dikey sütunlar da bingo sayılsın (varsayılan: açık. Varsayılan görev dizilimi her satır, sütun ve çaprazda her görev türü ve en az 2 story olacak şekilde ayarlı; kapatılırsa yalnızca yatay ve çapraz sayılır)</span></label>
+      <label className="check"><input type="checkbox" checked={f.columns} onChange={set("columns")} /><span>Dikey sütunlar da bingo sayılsın (varsayılan: açık. Varsayılan görev dizilimi her satır, sütun ve çaprazda 5 kategorinin her biri ve en az 2 story olacak şekilde ayarlı; kapatılırsa yalnızca yatay ve çapraz sayılır)</span></label>
       <div className="two">
         <label className="field"><span>Kazananlar ekranında kişi</span><input type="number" min={1} max={100} value={f.winnersCount} onChange={set("winnersCount")} /></label>
         <label className="field"><span>Ödül sayısı (0 = her bingo yapana)</span><input type="number" min={0} max={500} value={f.prizeCount} onChange={set("prizeCount")} /></label>
