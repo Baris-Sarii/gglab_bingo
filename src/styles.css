@@ -652,3 +652,15 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:.2rem 0 .6rem}
 .chip{padding:5px 10px;border-radius:999px;border:1px solid var(--hud-line);background:var(--hud-panel);color:var(--muted);font-size:.75rem}
 .chip:hover{color:#fff;border-color:rgba(255,201,77,.6)}
+
+/* Genis ekran: oyuncu sayfasi daha cok yer kaplasin, kartin kutulari yatay dikdortgen olsun */
+@media (min-width:900px){
+  .app:not(.wide){max-width:1120px;padding-left:24px;padding-right:24px}
+  .app:not(.wide) .grid:not(.small){gap:10px}
+  .app:not(.wide) .grid:not(.small) .cell{aspect-ratio:1.28;padding:22px 10px 10px}
+  .app:not(.wide) .grid:not(.small) .cell .ico{font-size:2.1rem}
+  .app:not(.wide) .grid:not(.small) .cell .ttl{font-size:1rem;line-height:1.2}
+  .app:not(.wide) .grid:not(.small) .cell.has .ttl{font-size:.9rem}
+  .app:not(.wide) .grid:not(.small) .cell .num{font-size:.72rem}
+  .app:not(.wide) .grid:not(.small) .cell .ig{font-size:.65rem}
+}
