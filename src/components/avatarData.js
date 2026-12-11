@@ -17,34 +17,10 @@ export const AV_BGS = [
 ];
 export const bgCss = (b) => (Array.isArray(b) ? `linear-gradient(135deg, ${b[0]}, ${b[1]})` : b);
 
-export const AV_HATS = ["", "👑", "🎧", "🕶️", "🧢", "🎓", "🎩", "⭐", "🔥", "🪐", "🌸", "🎀", "🪖", "👒", "🍀", "🎈", "🌈", "💡", "🍄", "🪶"];
+export const AV_HATS = ["", "👑", "🎧", "🕶️", "🧢", "🎓", "🎩", "⭐", "🔥", "🪐", "🌸", "🎀", "🪖", "👒", "🍀", "🎈", "🌈", "💡", "🍄", "🪶"]; // secici adlari ve sayi icin; cizim vektorle
 export const AV_HAT_NAMES = ["Yok", "Taç", "Kulaklık", "Gözlük", "Şapka", "Kep", "Silindir", "Yıldız", "Ateş", "Gezegen",
   "Çiçek", "Kurdele", "Miğfer", "Hasır şapka", "Yonca", "Balon", "Gökkuşağı", "Fikir", "Mantar", "Tüy"];
-export const HAT_ON_EYES = 3; // gozluk yuzun ustune oturur
-// Her aksesuarin avatar kutusundaki yeri: x, y = merkez (0..1, kutuya gore), s = boyut (kutunun orani), r = egim (derece).
-// Karakter emojisi kutunun ortasinda ~%56 boyutunda: kafa ustu y≈0.24, gozler y≈0.46.
-export const HAT_POS = [
-  null,
-  { x: 0.5, y: 0.17, s: 0.4, r: 0 },    // Taç: kafanin tepesinde
-  { x: 0.5, y: 0.47, s: 0.8, r: 0 },    // Kulaklık: kafayi sarar, kulaklar yanlarda
-  { x: 0.5, y: 0.45, s: 0.44, r: 0 },   // Gözlük: gozlerin ustunde
-  { x: 0.47, y: 0.2, s: 0.46, r: -12 }, // Şapka (kasket): hafif yana
-  { x: 0.5, y: 0.16, s: 0.48, r: -6 },  // Kep (mezuniyet)
-  { x: 0.5, y: 0.1, s: 0.46, r: 0 },    // Silindir
-  { x: 0.8, y: 0.16, s: 0.32, r: 15 },  // Yıldız: sag ust kose
-  { x: 0.5, y: 0.1, s: 0.38, r: 0 },    // Ateş: kafanin ustunde alev
-  { x: 0.8, y: 0.17, s: 0.34, r: 0 },   // Gezegen: sag ustte yorungede
-  { x: 0.74, y: 0.22, s: 0.32, r: 10 }, // Çiçek: kulak ustunde
-  { x: 0.73, y: 0.2, s: 0.34, r: 12 },  // Kurdele: yana takili
-  { x: 0.5, y: 0.17, s: 0.52, r: 0 },   // Miğfer
-  { x: 0.5, y: 0.16, s: 0.58, r: -4 },  // Hasır şapka: genis kenarli
-  { x: 0.27, y: 0.22, s: 0.3, r: -18 }, // Yonca: sol kulak ustu
-  { x: 0.84, y: 0.12, s: 0.34, r: 8 },  // Balon: sag ustte ucuyor
-  { x: 0.58, y: 0.14, s: 0.48, r: 0 },  // Gökkuşağı: kafanin ustunde kavis
-  { x: 0.5, y: 0.04, s: 0.32, r: 0 },   // Fikir: kafanin ustunde ampul
-  { x: 0.5, y: 0.14, s: 0.42, r: 0 },   // Mantar: sapka gibi
-  { x: 0.7, y: 0.2, s: 0.36, r: 20 },  // Tüy: yana takili
-];
+// Aksesuarlarin cizimi: accessories.js (vektor, avatar kutusuna gore yerlesik)
 
 export const AV_FRAMES = ["Yumuşak kare", "Daire", "Altıgen", "Kalkan", "Yaprak", "Sekizgen"];
 export const AV_BADGES = ["", "🎮", "⚡", "🔥", "💎", "🎨", "🎵", "💻", "🏆", "❤️", "🚀", "🌟"];

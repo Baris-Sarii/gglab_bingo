@@ -1,7 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { AV_BGS, AV_HATS, AV_BADGES, FRAME_POLYS, HAT_POS, validAvatar } from "./avatarData";
+import { AV_BGS, AV_BADGES, FRAME_POLYS, validAvatar } from "./avatarData";
+import { accSvgDoc } from "./accessories";
+
+// Aksesuar resimleri (SVG -> resim) bir kez yuklenir
+const accImgs = new Map();
+function accImage(i) {
+  if (!accImgs.has(i)) {
+    const img = new Image();
+    const ready = new Promise((res) => { img.onload = () => res(img); img.onerror = () => res(null); });
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(accSvgDoc(i, 256));
+    accImgs.set(i, ready);
+  }
+  return accImgs.get(i);
+}
 
 // 3D "kagit bebek" kule: 2D avatarlar karton figur gibi katlarda durur, hep kameraya doner.
 // Telefonda parmakla cevrilir; sahne modunda kendiliginden doner.
@@ -52,23 +65,22 @@ function avatarTexture(a, name) {
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if (ok) { ctx.font = `${s * 0.56}px ${EMOJI}`; ctx.fillText(a.e, W / 2, y + s * 0.53); }
   else { ctx.font = `700 ${s * 0.55}px ${DISPLAY}`; ctx.fillStyle = "#fff"; ctx.fillText((name || "?").trim().charAt(0).toLocaleUpperCase("tr"), W / 2, y + s * 0.54); }
-  if (ok && a.h) {
-    // 2D avatardaki yerin aynisi (avatarData HAT_POS)
-    const p = HAT_POS[a.h];
-    ctx.save();
-    ctx.translate(x + p.x * s, y + p.y * s + s * p.s * 0.06);
-    ctx.rotate((p.r * Math.PI) / 180);
-    ctx.font = `${s * p.s}px ${EMOJI}`;
-    ctx.fillText(AV_HATS[a.h], 0, 0);
-    ctx.restore();
-  }
-  if (ok && a.r) {
+  const tex = new THREE.CanvasTexture(cv);
+  const badge = () => {
+    if (!(ok && a.r)) return;
     const bx = x + s * 0.92, by = y + s * 0.92, br = s * 0.2;
     ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = "#0b1430"; ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.stroke();
     ctx.font = `${br * 1.15}px ${EMOJI}`; ctx.fillText(AV_BADGES[a.r], bx, by + 2);
-  }
-  const tex = new THREE.CanvasTexture(cv);
+  };
+  // aksesuar 2D avatardakiyle ayni vektor; yuklenince dokuya islenir, rozet en ustte kalir
+  if (ok && a.h) {
+    accImage(a.h).then((img) => {
+      if (img) ctx.drawImage(img, x, y - s * 0.06, s, s * 1.06);
+      badge();
+      tex.needsUpdate = true;
+    });
+  } else badge();
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   texCache.set(key, tex);

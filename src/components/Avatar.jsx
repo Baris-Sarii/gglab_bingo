@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AV_FACES, AV_BGS, AV_HATS, AV_HAT_NAMES, AV_FRAMES, AV_BADGES, HAT_POS, bgCss, frameClip, randomAvatar, validAvatar } from "./avatarData";
+import { ACC_SVG } from "./accessories";
+import { AV_FACES, AV_BGS, AV_HATS, AV_HAT_NAMES, AV_FRAMES, AV_BADGES, bgCss, frameClip, randomAvatar, validAvatar } from "./avatarData";
 
 export { AV_FACES, AV_BGS, AV_HATS, randomAvatar, validAvatar };
 export const AV_COLORS = AV_BGS;
@@ -15,7 +16,7 @@ export function Avatar({ a, size = 44, name = "", me = false, title }) {
       title={title ?? name} role="img" aria-label={name || "avatar"}>
       <span className="av-bg" aria-hidden="true" />
       <span className="av-face">{ok ? a.e : (name || "?").trim().charAt(0).toLocaleUpperCase("tr")}</span>
-      {hat && <span className="av-hat" style={{ "--hx": HAT_POS[a.h].x, "--hy": HAT_POS[a.h].y, "--hs": HAT_POS[a.h].s, "--hr": `${HAT_POS[a.h].r}deg` }}>{hat}</span>}
+      {hat && <svg className="av-acc" viewBox="0 0 100 100" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ACC_SVG[a.h] }} />}
       {badge && size >= 28 && <span className="av-badge">{badge}</span>}
     </span>
   );
@@ -37,7 +38,7 @@ export function AvatarPicker({ value, onChange }) {
   let opts;
   if (cat === "e") opts = AV_FACES.map((x) => ({ v: x, el: x, nm: x }));
   else if (cat === "c") opts = AV_BGS.map((b, i) => ({ v: i, sw: bgCss(b), nm: `Renk ${i + 1}` }));
-  else if (cat === "h") opts = AV_HATS.map((x, i) => ({ v: i, el: x || "∅", nm: AV_HAT_NAMES[i] }));
+  else if (cat === "h") opts = AV_HATS.map((x, i) => ({ v: i, nm: AV_HAT_NAMES[i], el: <Avatar a={{ ...a, h: i, r: 0 }} size={30} /> }));
   else if (cat === "f") opts = AV_FRAMES.map((x, i) => ({ v: i, el: <Avatar a={{ ...a, f: i, h: 0, r: 0 }} size={30} />, nm: x }));
   else opts = AV_BADGES.map((x, i) => ({ v: i, el: x || "∅", nm: i ? `Rozet ${x}` : "Yok" }));
   return (
