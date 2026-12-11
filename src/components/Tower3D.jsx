@@ -150,6 +150,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
   const host = useRef(null);
   const api = useRef(null);
   const [tip, setTip] = useState(null);
+  const tipRef = useRef(null);
 
   // ---- Sahne bir kez kurulur ----
   useEffect(() => {
@@ -293,16 +294,53 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     const ray = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     let down = null;
-    const pick = (ev) => {
+    const solids = [mountain, road, plateau];
+    const proj = new THREE.Vector3();
+    let tipUid = null, tipTimer = 0;
+    let tipHover = false;
+    const showTip = (uid, ev, hover = false) => {
+      const o = uid && people.get(uid);
+      if (hover) { // fare ustune gelince: kule donmeye devam eder, yalnizca hover kutusu degisir
+        if (!o) { if (tipHover) { tipHover = false; tipUid = null; setTip(null); } return false; }
+        if (!tipHover && tipUid) return true; // dokunmayla acilan kutu korunur
+        tipHover = true; tipUid = uid;
+        const r = renderer.domElement.getBoundingClientRect();
+        setTip({ x: ev.clientX - r.left, y: ev.clientY - r.top, p: o.p });
+        return true;
+      }
+      clearTimeout(tipTimer);
+      tipHover = false;
+      tipUid = uid;
+      if (!o) { tipUid = null; setTip(null); return false; }
       const r = renderer.domElement.getBoundingClientRect();
-      ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-      ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObjects([...people.values()].map((o) => o.sprite))[0];
-      const o = hit && people.get(hit.object.userData.uid);
-      setTip(o ? { x: ev.clientX - r.left, y: ev.clientY - r.top, p: o.p } : null);
-      return !!o;
+      setTip({ x: ev ? ev.clientX - r.left : 0, y: ev ? ev.clientY - r.top : 0, p: o.p });
+      controls.autoRotate = false;          // bilgi kutusu acikken kule durur, kutu avatarin ustunde kalir
+      tipTimer = setTimeout(() => { tipUid = null; setTip(null); controls.autoRotate = true; }, 6000);
+      return true;
     };
-    const onMove = (ev) => { if (ev.pointerType === "mouse" && !ev.buttons) renderer.domElement.style.cursor = pick(ev) ? "pointer" : "grab"; };
+    // En yakin avatari bul: parmak payi var (kucuk avatara tam isabet gerekmez); dagin arkasindakiler secilmez
+    const pick = (ev, hover = false) => {
+      const r = renderer.domElement.getBoundingClientRect();
+      const px = ev.clientX - r.left, py = ev.clientY - r.top;
+      let best = null, bestD = Infinity;
+      for (const o of people.values()) {
+        proj.copy(o.sprite.position); proj.y += o.sprite.scale.y * 0.5; proj.project(camera);
+        if (proj.z > 1 || Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1) continue;
+        const sx = (proj.x + 1) / 2 * r.width, sy = (1 - proj.y) / 2 * r.height;
+        const d = Math.hypot(sx - px, sy - py);
+        // avatarin ekrandaki boyu kadar + parmak payi
+        const half = Math.max(22, (o.sprite.scale.y * r.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.distanceTo(o.sprite.position)) * 0.6);
+        if (d > half || d >= bestD) continue;
+        // dagin / yolun arkasinda mi?
+        const dir = o.sprite.position.clone().sub(camera.position); const dist = dir.length(); dir.normalize();
+        ray.set(camera.position, dir);
+        const hit = ray.intersectObjects(solids, false)[0];
+        if (hit && hit.distance < dist - 0.5) continue;
+        best = o; bestD = d;
+      }
+      return showTip(best?.sprite.userData.uid || null, ev, hover);
+    };
+    const onMove = (ev) => { if (ev.pointerType === "mouse" && !ev.buttons) renderer.domElement.style.cursor = pick(ev, true) ? "pointer" : "grab"; };
     let lastTap = 0;
     const onDown = (ev) => { down = [ev.clientX, ev.clientY]; controls.autoRotate = false; focus = null; clearTimeout(resumeT); };
     const onUp = (ev) => {
@@ -310,7 +348,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       down = null;
       if (tap) {
         const now = performance.now();
-        if (now - lastTap < 320) { lastTap = 0; setTip(null); goHome(); return; } // cift dokunma / cift tik: ortala
+        if (now - lastTap < 320) { lastTap = 0; clearTimeout(tipTimer); tipUid = null; setTip(null); goHome(); return; } // cift dokunma / cift tik: ortala
         lastTap = now;
         pick(ev);
       }
@@ -319,7 +357,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     renderer.domElement.addEventListener("pointermove", onMove);
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
-    renderer.domElement.addEventListener("pointerleave", () => setTip(null));
+    renderer.domElement.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { clearTimeout(tipTimer); tipUid = null; setTip(null); } });
 
     // ---- Boyut ----
     const resize = () => {
@@ -411,6 +449,14 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
           if (meLabel) meLabel.position.set(sp.x, sp.y + o.sprite.scale.y + 0.35 + bob, sp.z);
         }
       }
+      if (tipUid && tipRef.current) {
+        const o = people.get(tipUid);
+        if (o) {
+          proj.copy(o.sprite.position); proj.y += o.sprite.scale.y; proj.project(camera);
+          const w = el.clientWidth, h = el.clientHeight;
+          tipRef.current.style.left = ((proj.x + 1) / 2 * w) + "px"; tipRef.current.style.top = ((1 - proj.y) / 2 * h) + "px";
+        }
+      }
       camera.matrixWorld.extractBasis(right, new THREE.Vector3(), new THREE.Vector3());
       const lx = controls.target.x - right.x * (R + 1.6), lz = controls.target.z - right.z * (R + 1.6);
       for (const l of labels) l.position.set(lx, l.userData.y, lz);
@@ -419,10 +465,10 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     loop();
 
     api.current = { update, findMe, goHome, controls };
-    if (import.meta.env.DEV) el.__t3 = { camera, controls, home }; // yerel testler icin
+    if (import.meta.env.DEV) el.__t3 = { camera, controls, home, people }; // yerel testler icin
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
-      clearTimeout(resumeT);
+      clearTimeout(resumeT); clearTimeout(tipTimer);
       for (const o of people.values()) o.sprite.material.dispose();
       labels.forEach((l) => { l.material.map.dispose(); l.material.dispose(); });
       crown.material.map.dispose(); crown.material.dispose();
@@ -445,7 +491,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       </div>
       <span className="t3-hint" aria-hidden="true">Çevir · yakınlaş · avatara dokun · çift dokun: ortala</span>
       {tip && (
-        <div className="fl-tip t3-tip" style={{ left: tip.x, top: tip.y }}>
+        <div className="fl-tip t3-tip" ref={tipRef} style={{ left: tip.x, top: tip.y }}>
           <b>{tip.p.name}</b>{tip.p.team && <small>{tip.p.team}</small>}<small>{tip.p.rank}. sırada · {tip.p.lines ? `${tip.p.lines}. kat` : "Başlangıç"}</small>
         </div>
       )}
