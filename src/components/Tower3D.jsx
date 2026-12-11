@@ -266,7 +266,21 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
     starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
     const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.6, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
     disposables.push(starMat);
-    const stars = new THREE.Points(starGeo, starMat); stars.visible = false; scene.add(stars);
+    const sky = new THREE.Group(); sky.visible = false; scene.add(sky);
+    const stars = new THREE.Points(starGeo, starMat); sky.add(stars);
+    // Ay: gokyuzunde, dunya uzayinda duran gercek bir nesne (kamera donunce yer degistirir); yumusak hale + hilal
+    const moonCv = document.createElement('canvas'); moonCv.width = moonCv.height = 256;
+    { const g = moonCv.getContext('2d');
+      const halo = g.createRadialGradient(128, 128, 20, 128, 128, 126);
+      halo.addColorStop(0, 'rgba(200,215,255,.45)'); halo.addColorStop(0.5, 'rgba(170,190,255,.12)'); halo.addColorStop(1, 'rgba(170,190,255,0)');
+      g.fillStyle = halo; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = '#eef3ff'; g.beginPath(); g.arc(128, 128, 46, 0, Math.PI * 2); g.fill();
+      g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(150, 118, 42, 0, Math.PI * 2); g.fill();
+      g.globalCompositeOperation = 'source-over';
+      g.fillStyle = 'rgba(150,165,215,.35)'; g.beginPath(); g.arc(104, 138, 6, 0, Math.PI * 2); g.arc(116, 112, 4, 0, Math.PI * 2); g.fill(); }
+    const moonTex = new THREE.CanvasTexture(moonCv); moonTex.colorSpace = THREE.SRGBColorSpace;
+    const moonMat = new THREE.SpriteMaterial({ map: moonTex, transparent: true, depthWrite: false, fog: false });
+    const moon = new THREE.Sprite(moonMat); moon.scale.set(22, 22, 1); moon.position.set(-30, 14, -58); sky.add(moon);
     let isNight = false;
     const SKY = {
       day:   { fog: 0xd3e4ff, hemiSky: 0xffffff, hemiGround: 0xa9bdf0, hemi: 1.7, sun: 0xfff0d6, sunI: 2.1, mountain: 0x6f86d8, mEm: 0x2b3f8f, mEmI: 0.25, road: 0xf5f7ff, plateau: 0xfff0d2, ground: 0x8fd49a, gEm: 0x000000, rim: 0x4f9a6b, rimGlow: 0xffffff, rimGlowI: 0.5, bar: 0x3d5bb8, cloud: 0xffffff, cloudO: 0.85, shadow: 0x1d2d66, shadowO: 0.28 },
@@ -283,7 +297,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
       barMats.forEach((m) => { m.color.setHex(t.bar); m.emissive.setHex(t.bar); });
       cloudMat.color.setHex(t.cloud); cloudMat.opacity = t.cloudO;
       shadowMat.color.setHex(t.shadow); shadowMat.opacity = t.shadowO;
-      stars.visible = night;
+      sky.visible = night;
       renderer.setClearColor(0x000000, 0);
     };
 
@@ -500,7 +514,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
       }
       controls.update();
       clouds.rotation.y += dt * 0.025;
-      if (isNight) starMat.opacity = 0.75 + Math.sin(t * 1.3) * 0.2;
+      if (isNight) { starMat.opacity = 0.75 + Math.sin(t * 1.3) * 0.2; sky.rotation.y += dt * 0.004; }
       for (const o of people.values()) {
         const sp = o.sprite.position;
         sp.x += (o.target.x - sp.x) * 0.06; sp.z += (o.target.z - sp.z) * 0.06;
@@ -537,7 +551,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
       clearTimeout(resumeT); clearTimeout(tipTimer);
-      cloudTex.dispose(); cloudMat.dispose();
+      cloudTex.dispose(); cloudMat.dispose(); moonTex.dispose(); moonMat.dispose();
       for (const o of people.values()) o.sprite.material.dispose();
       labels.forEach((l) => { l.material.map.dispose(); l.material.dispose(); });
       crown.material.map.dispose(); crown.material.dispose();
