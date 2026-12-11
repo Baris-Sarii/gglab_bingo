@@ -18,12 +18,39 @@ export function useCelebratePref() {
 // Ust bardaki ac/kapa dugmesi
 export function CelebrateToggle() {
   const on = useCelebratePref();
+  const [help, setHelp] = useState(false);
+  const box = useRef(null);
+  // disari tiklayinca ya da Esc ile kapanir
+  useEffect(() => {
+    if (!help) return undefined;
+    const out = (e) => { if (!box.current?.contains(e.target)) setHelp(false); };
+    const esc = (e) => { if (e.key === "Escape") setHelp(false); };
+    document.addEventListener("pointerdown", out); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc); };
+  }, [help]);
   return (
-    <button type="button" className={`cel-toggle ${on ? "" : "off"}`} onClick={() => setCelebrate(!on)}
-      title={on ? "Başkalarının bingo kutlamaları açık. Kapatmak için dokun." : "Başkalarının bingo kutlamaları kapalı. Açmak için dokun."}
-      aria-pressed={on} aria-label={on ? "Kutlamaları kapat" : "Kutlamaları aç"}>
-      <span aria-hidden="true">{on ? "🎉" : "🔕"}</span><small>{on ? "Kutlama açık" : "Kutlama kapalı"}</small>
-    </button>
+    <span className="cel-wrap" ref={box}>
+      <button type="button" className={`cel-toggle ${on ? "" : "off"}`} onClick={() => setCelebrate(!on)}
+        title={on ? "Başkalarının bingo kutlamaları açık. Kapatmak için dokun." : "Başkalarının bingo kutlamaları kapalı. Açmak için dokun."}
+        aria-pressed={on} aria-label={on ? "Kutlamaları kapat" : "Kutlamaları aç"}>
+        <span aria-hidden="true">{on ? "🎉" : "🔕"}</span><small>{on ? "Kutlama açık" : "Kutlama kapalı"}</small>
+      </button>
+      <button type="button" className={`cel-help ${help ? "on" : ""}`} onClick={() => setHelp(!help)}
+        aria-expanded={help} aria-controls="cel-help-pop" aria-label="Kutlama düğmesi ne işe yarar?">?</button>
+      {help && (
+        <div className="cel-pop" id="cel-help-pop" role="dialog" aria-label="Kutlamalar">
+          <b>🎉 Bingo kutlamaları</b>
+          <p>Biri bingo yapıp kulede bir kat çıkınca ekranında <b>konfeti, kısa bir fanfar sesi ve titreşimle</b> kutlama çıkar. Aynı anda birkaç kişi bingo yaparsa tek ekranda toplu gösterilir.</p>
+          <ul>
+            <li><b>Açık:</b> herkesin bingosunu görürsün.</li>
+            <li><b>Kapalı:</b> başkalarının kutlamaları çıkmaz; ses ve titreşim olmaz.</li>
+            <li><b>Kendi bingonu</b> her zaman görürsün.</li>
+          </ul>
+          <p className="muted small">Seçimin bu cihazda saklanır; düğmeye dokunarak istediğin zaman değiştirebilirsin.</p>
+          <button type="button" className="link small" onClick={() => setHelp(false)}>Tamam</button>
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -35,7 +62,7 @@ export function CelebrateSwitch() {
       <input type="checkbox" checked={on} onChange={(e) => setCelebrate(e.target.checked)} />
       <span className="sw-track" aria-hidden="true"><i /></span>
       <span><b>Başkalarının bingo kutlamalarını göster</b>
-        <small>Biri bingo yapınca ekranında konfeti, ses ve titreşimle kutlama çıkar. İstemezsen kapat; üst köşedeki 🎉 düğmesiyle istediğin zaman değiştirebilirsin. Kendi bingonu her zaman görürsün.</small></span>
+        <small>Biri bingo yapınca ekranında konfeti, ses ve titreşimle kutlama çıkar. İstemezsen kapat; üst köşedeki 🎉 düğmesiyle istediğin zaman değiştirebilirsin (yanındaki ? ne işe yaradığını anlatır). Kendi bingonu her zaman görürsün.</small></span>
     </label>
   );
 }
