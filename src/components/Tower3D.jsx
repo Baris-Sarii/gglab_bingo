@@ -274,9 +274,11 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
       const halo = g.createRadialGradient(128, 128, 20, 128, 128, 126);
       halo.addColorStop(0, 'rgba(200,215,255,.45)'); halo.addColorStop(0.5, 'rgba(170,190,255,.12)'); halo.addColorStop(1, 'rgba(170,190,255,0)');
       g.fillStyle = halo; g.fillRect(0, 0, 256, 256);
-      g.fillStyle = '#eef3ff'; g.beginPath(); g.arc(128, 128, 46, 0, Math.PI * 2); g.fill();
-      g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(150, 118, 42, 0, Math.PI * 2); g.fill();
-      g.globalCompositeOperation = 'source-over';
+      // hilal ayri tuvalde kesilir; halo kesilmez (aksi halde ay'in yaninda koyu bir daire gorunur)
+      const cr = document.createElement('canvas'); cr.width = cr.height = 256; const h = cr.getContext('2d');
+      h.fillStyle = '#eef3ff'; h.beginPath(); h.arc(128, 128, 46, 0, Math.PI * 2); h.fill();
+      h.globalCompositeOperation = 'destination-out'; h.beginPath(); h.arc(150, 118, 42, 0, Math.PI * 2); h.fill();
+      g.drawImage(cr, 0, 0);
       g.fillStyle = 'rgba(150,165,215,.35)'; g.beginPath(); g.arc(104, 138, 6, 0, Math.PI * 2); g.arc(116, 112, 4, 0, Math.PI * 2); g.fill(); }
     const moonTex = new THREE.CanvasTexture(moonCv); moonTex.colorSpace = THREE.SRGBColorSpace;
     const moonMat = new THREE.SpriteMaterial({ map: moonTex, transparent: true, depthWrite: false, fog: false });
