@@ -725,3 +725,32 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
 .ts-next{justify-self:end;display:inline-flex;align-items:center;gap:8px;padding:11px 20px;min-height:44px;border:0;border-radius:4px 12px 4px 12px;background:var(--accent);color:#1a0d00;font-family:var(--display);font-size:.95rem;letter-spacing:.05em;text-transform:uppercase;font-weight:700;cursor:pointer}
 .ts-next:disabled{opacity:.4;cursor:not-allowed}
 .ts-final{margin:0;padding:0 14px 12px 50px}
+
+/* ---------- Telefon: kenar boslugu, ferahlik, okunurluk (en son yazilir, ustteki dar-ekran kurallarini ezer) ---------- */
+@media (max-width:520px){
+  .app{padding:16px 18px calc(88px + env(safe-area-inset-bottom))}
+  .panel{padding:20px 18px}
+  .tabs{gap:8px;margin:14px 0 16px}
+  .tabs button{min-height:44px;padding:0 16px}
+  .level-stats{gap:6px}
+  .level-stats dt{font-size:1.5rem}
+  .view-bar{margin:16px 2px 12px}
+  .grid:not(.small){gap:9px}
+  .grid:not(.small) .cell{aspect-ratio:.56;padding:22px 3px 8px;gap:3px;justify-content:flex-start;border-radius:4px 12px 4px 12px}
+  .grid:not(.small) .cell .ico{font-size:1.65rem;flex:none}
+  .grid:not(.small) .cell .ttl{font-size:.7rem;line-height:1.2;flex:none;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+  .grid:not(.small) .cell .kind{top:5px;bottom:auto;right:auto;left:50%;translate:-50% 0;font-size:.62rem}
+  .grid:not(.small) .cell .num{top:5px;left:7px;font-size:.62rem}
+  .grid:not(.small) .cell .ig{top:5px;right:6px}
+  .site-foot{padding:24px 18px calc(88px + env(safe-area-inset-bottom))}
+  .banner,.closed,.warn{padding:14px 16px}
+  .sheet{padding:24px 20px calc(22px + env(safe-area-inset-bottom))}
+  .sheet .eyebrow{padding-right:46px;line-height:1.9}
+  .sheet .eyebrow .tag{display:inline-block;margin:4px 0 0}
+}
+@media (max-width:350px){
+  .app{padding-left:14px;padding-right:14px}
+  .grid:not(.small){gap:6px}
+  .grid:not(.small) .cell .ttl{font-size:.64rem}
+  .grid:not(.small) .cell .ico{font-size:1.45rem}
+}
