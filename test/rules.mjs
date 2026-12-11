@@ -33,13 +33,15 @@ let n = 0;
 const ok = async (name, p) => { await assertSucceeds(p); n++; console.log("  ✓", name); };
 const no = async (name, p) => { await assertFails(p); n++; console.log("  ✓ (engellendi)", name); };
 
-const mk = (uid, email = uid + "@x.com") => env.authenticatedContext(uid, { email, email_verified: true }).firestore();
-// QR ile hizli giris: anonim oturum, e-posta yok
+// Oyuncular ve gorevliler Google ile girer
+const gTok = (uid, email = uid + "@x.com") => ({ email, email_verified: true, firebase: { sign_in_provider: "google.com" } });
+const mk = (uid, email) => env.authenticatedContext(uid, gTok(uid, email)).firestore();
+// Eski QR girisi: anonim oturum (artik oyuncu olarak yazamaz)
 const anonCtx = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore();
 const alice = mk("alice"), bob = mk("bob"), adm = mk("adm", "Admin@Example.com");
 const anon = env.unauthenticatedContext().firestore();
 const img = (size) => Bytes.fromUint8Array(new Uint8Array(size));
-const user = (db, uid, extra = {}) => setDoc(doc(db, "users", uid), { name: uid, email: uid + "@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), ...extra });
+const user = (db, uid, extra = {}) => setDoc(doc(db, "users", uid), { name: uid, email: uid + "@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp(), ...extra });
 const submit = (db, uid, sq, { claim = {}, full = 1000, thumb = 500, skipProof = false, skipThumb = false } = {}) => {
   const b = writeBatch(db);
   b.set(doc(db, "users", uid, "claims", sq), { status: "pending", createdAt: serverTimestamp(), media: "photo", thumb: !skipThumb, videoUrl: "", note: "", storyShared: false, ...claim });
@@ -58,13 +60,18 @@ await ok("kendi profilini olusturur", user(alice, "alice"));
 await ok("bob profili", user(bob, "bob"));
 await no("baskasi adina profil", user(alice, "mallory"));
 await no("sahte e-posta ile profil", setDoc(doc(mk("eve"), "users", "eve"), { name: "e", email: "admin@example.com", createdAt: serverTimestamp() }));
-const qr = anonCtx("qr1");
-await ok("QR ile anonim profil (ad + ekip)", setDoc(doc(qr, "users", "qr1"), { name: "Deniz", team: "Pixel", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp() }));
-await no("anonim kullanici e-posta uyduramaz", setDoc(doc(anonCtx("qr2"), "users", "qr2"), { name: "X Y", email: "admin@example.com", createdAt: serverTimestamp() }));
-await no("tek harfli ad", setDoc(doc(anonCtx("qr3"), "users", "qr3"), { name: "X", createdAt: serverTimestamp() }));
-await ok("anonim oyuncu gorev yukler", submit(qr, "qr1", "g01"));
-await no("anonim oyuncu baskasinin fotografini okuyamaz", getDoc(doc(qr, "users", "alice", "proofs", "g01")));
-await no("anonim oyuncu rol listesini okuyamaz", getDocs(collection(qr, "staff")));
+const qr = mk("qr1");
+await ok("Google ile profil (ad + ekip + KVKK onayi)", setDoc(doc(qr, "users", "qr1"), { name: "Deniz", team: "Pixel", email: "qr1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("KVKK onayi olmadan profil", setDoc(doc(mk("qr4"), "users", "qr4"), { name: "Ece Su", team: "", email: "qr4@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp() }));
+await no("Google'siz (anonim) profil acilamaz", setDoc(doc(anonCtx("an1"), "users", "an1"), { name: "Anon Oyuncu", team: "", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("Google'siz (anonim) gorev yukleyemez", submit(anonCtx("an1"), "an1", "g01"));
+await no("Google'siz (anonim) kuleye kayit acamaz", setDoc(doc(anonCtx("an1"), "board", "an1"), { name: "Anon Oyuncu", team: "" }));
+await no("e-postasi dogrulanmamis Google hesabi yazamaz", setDoc(doc(env.authenticatedContext("uv1", { email: "uv1@x.com", email_verified: false, firebase: { sign_in_provider: "google.com" } }).firestore(), "users", "uv1"), { name: "Uv Bir", team: "", email: "uv1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("e-posta uyduramaz", setDoc(doc(mk("qr2"), "users", "qr2"), { name: "X Y", email: "admin@example.com", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await no("tek harfli ad", setDoc(doc(mk("qr3"), "users", "qr3"), { name: "X", email: "qr3@x.com", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+await ok("oyuncu gorev yukler", submit(qr, "qr1", "g01"));
+await no("oyuncu baskasinin fotografini okuyamaz", getDoc(doc(qr, "users", "alice", "proofs", "g01")));
+await no("oyuncu rol listesini okuyamaz", getDocs(collection(qr, "staff")));
 await ok("ekip adini degistirme", updateDoc(doc(qr, "users", "qr1"), { team: "Pixel Pirates" }));
 await ok("instagram guncelleme", updateDoc(doc(alice, "users", "alice"), { instagram: "alice.gg" }));
 await ok("adini duzeltme", updateDoc(doc(alice, "users", "alice"), { name: "Alice Kaya" }));
@@ -107,11 +114,12 @@ await ok("video gorevi, baglanti ile (yukleme kapaliyken)", noFile(alice, "alice
 await ok("baglantili video gorevi geri alinir", withdraw(alice, "alice", "g03"));
 
 console.log("Video yukleme (Storage)");
-const st = (uid, email) => env.authenticatedContext(uid, email ? { email, email_verified: true } : { firebase: { sign_in_provider: "anonymous" } }).storage();
+const st = (uid, email) => env.authenticatedContext(uid, gTok(uid, email)).storage();
 const vid = new Uint8Array(2048);
 const qrSt = st("qr1");
 await ok("oyuncu kendi klasorune video yukler", uploadBytes(sref(qrSt, "users/qr1/videos/g03"), vid, { contentType: "video/mp4" }));
 await no("baskasinin klasorune video", uploadBytes(sref(qrSt, "users/bob/videos/g03"), vid, { contentType: "video/mp4" }));
+await no("Google'siz (anonim) video yukleyemez", uploadBytes(sref(env.authenticatedContext("an1", { firebase: { sign_in_provider: "anonymous" } }).storage(), "users/an1/videos/g03"), vid, { contentType: "video/mp4" }));
 await no("video olmayan dosya", uploadBytes(sref(qrSt, "users/qr1/videos/g05"), vid, { contentType: "image/jpeg" }));
 await no("olmayan goreve video", uploadBytes(sref(qrSt, "users/qr1/videos/zz99"), vid, { contentType: "video/mp4" }));
 await no("baska klasore dosya", uploadBytes(sref(qrSt, "baska/dosya"), vid, { contentType: "video/mp4" }));
@@ -241,10 +249,10 @@ await no("gecersiz odul sayisi", setDoc(doc(panel, "config", "settings"), { even
 await no("gecersiz ekip siniri", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, teamMax: 0 }));
 await no("ekip listesi liste olmali", setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, teams: "Pixel" }));
 await setDoc(doc(panel, "config", "settings"), { eventName: "GGJ", gameOpen: true, openAt: 0, closeAt: 0 });
-const kv = anonCtx("kvkk1");
-await ok("onay zamaniyla profil", setDoc(doc(kv, "users", "kvkk1"), { name: "Kvkk", team: "", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
-const kv2 = anonCtx("kvkk2");
-await no("onay zamani sahte olamaz", setDoc(doc(kv2, "users", "kvkk2"), { name: "Kvkk", team: "", email: "", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: new Date(0) }));
+const kv = mk("kvkk1");
+await ok("onay zamaniyla profil", setDoc(doc(kv, "users", "kvkk1"), { name: "Kvkk", team: "", email: "kvkk1@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: serverTimestamp() }));
+const kv2 = mk("kvkk2");
+await no("onay zamani sahte olamaz", setDoc(doc(kv2, "users", "kvkk2"), { name: "Kvkk", team: "", email: "kvkk2@x.com", photoURL: "", instagram: "", createdAt: serverTimestamp(), consentAt: new Date(0) }));
 
 console.log("Geri alma");
 await no("onaylanmis gorevi geri alma", withdraw(alice, "alice", "g01"));

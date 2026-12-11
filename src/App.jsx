@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, configured, isPanelUser } from "./firebase";
-import { ensureUser, getRole, quickStart, cleanName, googleLogin, finishRedirect, adminLogin, panelName, takeTeamNotice } from "./game";
+import { ensureUser, getRole, googleLogin, finishRedirect, adminLogin, panelName, takeTeamNotice } from "./game";
 import { useSettings } from "./settings";
 import Board from "./components/Board";
 // Yonetim paneli ayri parcada: oyuncular indirmez
 const Admin = lazy(() => import("./components/Admin"));
-import { Logo, CutButton, Modal, ConfirmHost, askConfirm, JoinCard, TeamField, ConsentCheck } from "./components/ui";
-import Intro, { introSeen } from "./components/Intro";
+import { Logo, CutButton, Modal, ConfirmHost, JoinCard } from "./components/ui";
+import Intro, { introSeen, JoinForm } from "./components/Intro";
 import Tower, { useTower } from "./components/Tower";
 import Celebration, { CelebrateToggle } from "./components/Celebration";
 import { usePrizes } from "./prizes";
@@ -33,7 +33,7 @@ export const authError = (e) => {
   if (quiet.includes(e.code)) return "";
   if (e.code === "auth/popup-blocked") return "Tarayıcı Google penceresini engelledi. Açılır pencerelere izin ver ya da sayfayı Chrome/Safari'de aç.";
   if (e.code === "auth/network-request-failed") return "Bağlantı hatası. İnternetini kontrol edip tekrar dene.";
-  if (e.code === "auth/operation-not-allowed" || e.code === "auth/admin-restricted-operation") return "Bu giriş yöntemi kapalı. (Yöneticiler: Firebase'de Anonymous ve Google girişini açın.)";
+  if (e.code === "auth/operation-not-allowed" || e.code === "auth/admin-restricted-operation") return "Google girişi kapalı. (Yöneticiler: Firebase'de Google sağlayıcısını açın.)";
   if (e.code === "auth/unauthorized-domain") return "Bu alan adı Firebase'de yetkili değil. (Authentication → Settings → Authorized domains)";
   return `Giriş yapılamadı (${e.code || e.message}).`;
 };
@@ -42,34 +42,10 @@ export const authError = (e) => {
 const IN_APP = typeof navigator !== "undefined" && /FBAN|FBAV|Instagram|Line\/|Twitter|LinkedInApp|Snapchat|TikTok|WhatsApp|; wv\)/i.test(navigator.userAgent);
 const inAppNote = "Instagram/WhatsApp içinden açtıysan Google girişi çalışmayabilir: sağ üstteki menüden “Tarayıcıda aç”ı seç.";
 
-// Ad + ekip formu: QR'dan gelen oyuncu sifresiz baslar
-function StartForm({ onStart, busy, cta = "Kartımı aç", settings }) {
-  const [name, setName] = useState("");
-  const [team, setTeam] = useState("");
-  const [ok, setOk] = useState(false);
-  return (
-    <form className="start-form" onSubmit={(e) => { e.preventDefault(); if (ok) onStart(name, team); }}>
-      <label className="field">
-        <span>Adın soyadın</span>
-        <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <TeamField settings={settings} value={team} onChange={setTeam} />
-      <ConsentCheck settings={settings} checked={ok} onChange={setOk} />
-      <CutButton variant="light" disabled={busy || !ok || cleanName(name).length < 2}>
-        {busy ? "Açılıyor…" : cta} <i>→</i>
-      </CutButton>
-    </form>
-  );
-}
 
-function Login({ settings, onAdmin, busy, setBusy, error, setError }) {
+function Login({ settings, onAdmin, busy, setBusy, error, setError, note }) {
   // Ilk ziyarette tanitim (kurallar + avatar) kendiliginden acilir
   const [intro, setIntro] = useState(() => !introSeen());
-  const start = async (name, team, avatar = null) => {
-    if (busy) return;
-    setBusy(true); setError("");
-    try { await quickStart(name, team, avatar); } catch (e) { setError(authError(e)); setBusy(false); }
-  };
   const google = async () => {
     if (busy) return;
     setBusy(true); setError("");
@@ -89,26 +65,27 @@ function Login({ settings, onAdmin, busy, setBusy, error, setError }) {
         <h1>{settings.eventName}<span className="accent">.</span></h1>
         {settings.eventInfo && <p className="lead">{settings.eventInfo}</p>}
         <div className="divider" aria-hidden="true">=====</div>
-        <button className="howto" onClick={() => setIntro(true)}>▶ Nasıl oynanır? <small>kurallar + avatarını oluştur</small></button>
+        <button className="howto" onClick={() => setIntro(true)}>▶ Nasıl oynanır? <small>kurallar ve kule</small></button>
 
         <ol className="steps">
-          <li><b>01</b><span>Adını yaz, 25 görevlik kartın açılsın. Şifre yok, kartın bu telefonda saklanır.</span></li>
+          <li><b>01</b><span><strong>Google hesabınla</strong> giriş yap, avatarını seç; 25 görevlik kartın açılsın. Kartın hesabında saklanır, telefon değişse de kaybolmaz.</span></li>
           <li><b>02</b><span>Görevi yap ve “Yaptım” de. Görev <strong>fotoğraf ya da video</strong> istiyorsa onu da ilgili kutuya yükle.</span></li>
           <li><b>03</b><span>Görevliler kontrol edip onaylar. Soldan sağa 5'li bir hattı <strong>düz veya çapraz</strong> onaylat, ödülü kap!</span></li>
         </ol>
         <p className="story-note"><i className="dot-story" /> <b>SARI</b> görevlerde Instagram'da <b>{settings.igTag}</b> etiketleyerek story paylaşma şartı vardır.</p>
 
-        <StartForm onStart={start} busy={busy} settings={settings} />
-        {error && <p className="error">{error}</p>}
-
-        <div className="alt-login">
-          <span>Kartını daha önce Google hesabına bağladıysan (ör. telefon değiştirdiysen):</span>
-          <button className="link" onClick={google} disabled={busy}>Google ile kartıma dön →</button>
-          {IN_APP && <small>{inAppNote}</small>}
+        <div className="google-join">
+          <button type="button" className="google-btn" onClick={google} disabled={busy}>
+            <svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 38.2 44 33 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+            <span>{busy ? "Açılıyor…" : "Google ile katıl"}</span>
+          </button>
+          <small className="muted">Oyuna yalnızca Google hesabıyla katılınır. İlk girişte avatarını, adını ve ekibini seçeceksin.</small>
+          {IN_APP && <small className="warn-note">{inAppNote}</small>}
         </div>
+        {(error || note) && <p className="error">{error || note}</p>}
       </div>
       <JoinCard eventName={settings.eventName} />
-      {intro && <Intro settings={settings} busy={busy} error={error} onStart={start} onClose={() => setIntro(false)} />}
+      {intro && <Intro settings={settings} busy={busy} error={error} onGoogle={google} onClose={() => setIntro(false)} />}
       </div>
       <footer className="site-foot">
         <a href="https://gglabakdeniz.com" target="_blank" rel="noreferrer">gglabakdeniz.com</a>
@@ -163,7 +140,6 @@ export default function App() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("board");
   const [busy, setBusy] = useState(false);
-  const [, setLinkTick] = useState(0); // Google'a baglaninca yeniden ciz
   const [notice, setNotice] = useState("");
   const [redirErr, setRedirErr] = useState(""); // oturum degisince silinmesin diye ayri
 
@@ -172,11 +148,6 @@ export default function App() {
     if (!configured) return;
     finishRedirect().then((r) => {
       if (r?.error) setRedirErr(r.error);
-      if (r?.linked != null) {
-        setNotice(`Kartın ${r.linked ? r.linked + " hesabına" : "Google hesabına"} bağlandı ✓ Başka cihazda “Google ile kartıma dön” diyerek açabilirsin.`);
-        setProfile((p) => (p ? { ...p, email: r.linked } : p));
-        setLinkTick((x) => x + 1);
-      }
     });
   }, []);
 
@@ -186,13 +157,17 @@ export default function App() {
       setUser(u); setProfile(null); setNeedName(false); setRole(null); setError(""); setNotice(""); setTab("board");
       setBusy(false); // giris/cikis sonrasi dugmeler kilitli kalmasin
       if (!u) return;
+      // Eski (Google'siz) anonim oturumlar kapatilir: oyuna yalnizca Google ile katilinir
+      if (u.isAnonymous) { setRedirErr("Oyuna artık yalnızca Google hesabıyla katılınıyor. Lütfen Google ile giriş yap."); signOut(auth); return; }
+      setRedirErr("");
       try {
         // Ortak yonetim hesabinin oyuncu karti yok
         if (isPanelUser(u)) { setRole(await getRole(u)); setProfile({ name: "Yönetim" }); setTab("admin"); return; }
         const [p, r] = await Promise.all([ensureUser(u), getRole(u)]);
         setRole(r);
         if (r) setTab("admin");
-        if (p) setProfile(p); else setNeedName(true);
+        // Google hesapli gorevli: oyuncu karti olmadan panele girer; isterse Kartim'dan katilir
+        if (p) setProfile(p); else if (r) setProfile({ name: u.displayName || "Görevli", staffOnly: true }); else setNeedName(true);
         const tn = takeTeamNotice(); if (tn) setNotice(tn);
       } catch (e) { setError(`Profil oluşturulamadı: ${e.message}`); }
     });
@@ -205,22 +180,12 @@ export default function App() {
   const prizes = usePrizes(user?.uid);
   const openAdmin = () => { if (role) setTab("admin"); else setAdminOpen(true); };
 
-  const logout = async () => {
-    if (user?.isAnonymous) {
-      const ok = await askConfirm({
-        title: "Çıkış yapılsın mı?",
-        text: "Kartın bu cihazda saklanıyor. Kartını Google'a bağlamadan çıkarsan ona geri dönemezsin.",
-        ok: "Yine de çık", danger: true,
-      });
-      if (!ok) return;
-    }
-    await signOut(auth);
-  };
+  const logout = () => signOut(auth);
 
   let body;
   if (!configured) body = <Setup />;
   else if (user === undefined) body = <div className="screen center"><div className="loader">YÜKLENİYOR</div></div>;
-  else if (!user) body = <Login settings={settings} onAdmin={openAdmin} busy={busy} setBusy={setBusy} error={error} setError={setError} />;
+  else if (!user) body = <Login settings={settings} onAdmin={openAdmin} busy={busy} setBusy={setBusy} error={error} setError={setError} note={redirErr} />;
   else {
     const staff = !!role;
     const panel = isPanelUser(user);
@@ -248,24 +213,27 @@ export default function App() {
         {error && <p className="error">{error}</p>}
         {notice && <p className="toast inline ok-note" onClick={() => setNotice("")}>{notice}</p>}
         {redirErr && <p className="error" onClick={() => setRedirErr("")}>{redirErr}</p>}
-        {needName ? (
-          <div className="panel narrow center-panel">
-            <h2>Adını yaz</h2>
-            <p className="muted">Kartında ve kazananlar listesinde bu ad görünecek.</p>
-            <StartForm busy={busy} cta="Devam et" settings={settings} onStart={async (name, team) => {
-              setBusy(true);
-              try { const p = await ensureUser(user, { name, team }); if (p) { setProfile(p); setNeedName(false); } }
-              catch (e) { setError(e.message); }
+        {needName || (tab === "board" && profile?.staffOnly) ? (
+          <div className="panel narrow center-panel join-panel">
+            <p className="eyebrow">Hoş geldin{user.displayName ? `, ${user.displayName.split(" ")[0]}` : ""}!</p>
+            <h2>Kartını aç</h2>
+            <p className="muted">Avatarını seç, adını ve ekibini yaz. Kulede ve kazananlar listesinde bunlar görünecek.</p>
+            <JoinForm settings={settings} initialName={user.displayName || ""} busy={busy} error={error} onStart={async (name, team, avatar) => {
+              setBusy(true); setError("");
+              try {
+                const p = await ensureUser(user, { name, team, avatar });
+                if (p) { setProfile(p); setNeedName(false); const tn = takeTeamNotice(); if (tn) setNotice(tn); }
+              } catch (e) { setError(e.message); }
               setBusy(false);
             }} />
           </div>
         ) : !profile ? <div className="center pad"><div className="loader">PROFİL HAZIRLANIYOR</div></div>
           : tab === "tower" ? <Tower uid={user.uid} settings={settings} tower={tower} prizes={prizes} />
           : (tab === "admin" || panel) && staff ? <Suspense fallback={<div className="center pad"><div className="loader">PANEL YÜKLENİYOR</div></div>}><Admin settings={settings} role={role} panel={panel} prizes={prizes} /></Suspense>
-          : <Board user={user} profile={profile} setProfile={setProfile} settings={settings} onLinked={() => setLinkTick((x) => x + 1)}
+          : <Board user={user} profile={profile} setProfile={setProfile} settings={settings}
               tower={tower} onTower={() => setTab("tower")} prizes={prizes} />}
         <Celebration events={tower.events} />
-        {howto && <Intro settings={settings} play={false} onClose={() => setHowto(false)} />}
+        {howto && <Intro settings={settings} onClose={() => setHowto(false)} />}
         <footer className="site-foot">
           <a href="https://gglabakdeniz.com" target="_blank" rel="noreferrer">GG Lab · Oyun ve Oyunlaştırma Topluluğu</a>
           <span>{settings.eventInfo}</span>
@@ -273,5 +241,5 @@ export default function App() {
       </div>
     );
   }
-  return <>{body}{adminOpen && <AdminLogin onClose={() => setAdminOpen(false)} playerWarning={!!user?.isAnonymous} />}<ConfirmHost /></>;
+  return <>{body}{adminOpen && <AdminLogin onClose={() => setAdminOpen(false)} playerWarning={false} />}<ConfirmHost /></>;
 }

@@ -4,7 +4,7 @@ import { db } from "../firebase";
 import { findBingos, cardsToBingo, gridCols, isGameOpen } from "../logic";
 import Confetti from "./Confetti";
 import TaskModal from "./TaskModal";
-import { linkGoogle, saveTowerProfile, prizeCode, changeTeam } from "../game";
+import { saveTowerProfile, prizeCode, changeTeam } from "../game";
 import { firstBingoOrder } from "../prizes";
 import { Avatar, AvatarPicker, validAvatar, randomAvatar } from "./Avatar";
 import { Modal, CutButton, WinCondition, TeamField } from "./ui";
@@ -80,7 +80,7 @@ function PrizeCard({ uid, me, entries, prizes, settings }) {
   );
 }
 
-export default function Board({ user, profile, setProfile, settings, onLinked, tower, onTower, prizes }) {
+export default function Board({ user, profile, setProfile, settings, tower, onTower, prizes }) {
   const me = tower?.me;
   const [avEdit, setAvEdit] = useState(false);
   const needAvatar = !!tower?.entries && !validAvatar(me?.avatar);
@@ -90,8 +90,6 @@ export default function Board({ user, profile, setProfile, settings, onLinked, t
   const [toast, setToast] = useState("");
   const [confetti, setConfetti] = useState(0);
   const [now, setNow] = useState(Date.now());
-  const [linked, setLinked] = useState(false);
-  const [linking, setLinking] = useState(false);
 
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(i); }, []);
   useEffect(() => onSnapshot(query(collection(db, "squares"), orderBy("order")),
@@ -163,20 +161,6 @@ export default function Board({ user, profile, setProfile, settings, onLinked, t
         </div>
         {rejected > 0 && <p className="warn">✕ {rejected} görevin reddedildi. Kutuya dokunup sebebini gör ve yeniden yükle.</p>}
       </section>
-
-      {user.isAnonymous && !linked && (
-        <div className="link-box">
-          <span>📱 Kartın <b>bu telefonda</b> saklanıyor. Telefon değiştirirsen ya da tarayıcı verisini silersen kaybolmasın diye Google hesabına bağla.</span>
-          <button className="link" disabled={linking} onClick={async () => {
-            setLinking(true);
-            try {
-              const p = await linkGoogle(user, profile);
-              if (!user.isAnonymous) { setProfile(p); setLinked(true); onLinked?.(); flash(`Kartın ${p.email ? p.email + " hesabına" : "Google hesabına"} bağlandı ✓`); }
-            } catch (e) { flash(e.friendly || "Bağlanamadı."); }
-            setLinking(false);
-          }}>{linking ? "Bağlanıyor…" : "Google'a bağla →"}</button>
-        </div>
-      )}
 
       {verified.length > 0 && (
         <div className="banner win">

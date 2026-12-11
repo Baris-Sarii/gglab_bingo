@@ -253,7 +253,7 @@ export function PrivacyText({ settings }) {
     <div className="privacy">
       <p><b>{settings?.eventName || "Etkinlik"}</b> bingo oyunu için GG Lab (Akdeniz Üniversitesi oyun ve oyunlaştırma topluluğu) aşağıdaki verileri işler:</p>
       <ul>
-        <li><b>Ne:</b> yazdığın ad, ekip, seçtiğin avatar; görevler için yüklediğin fotoğraf ve videolar, görev notların; Google'a bağlarsan e-posta adresin.</li>
+        <li><b>Ne:</b> yazdığın ad, ekip, seçtiğin avatar; görevler için yüklediğin fotoğraf ve videolar, görev notların; giriş yaptığın Google hesabının adı, e-posta adresi ve profil fotoğrafı.</li>
         <li><b>Neden:</b> oyunu yürütmek, görevleri kontrol edip onaylamak, Bingo Kulesi'ni ve kazananları göstermek, ödülleri teslim etmek.</li>
         <li><b>Kim görür:</b> adın, ekibin, avatarın ve bingo sayın kuledeki tüm katılımcılara görünür. Fotoğraf ve videolarını yalnızca sen ve organizasyon ekibi görür; izin almadan paylaşılmaz.</li>
         <li><b>Nerede:</b> Google Firebase (bulut) üzerinde saklanır.</li>

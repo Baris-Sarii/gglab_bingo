@@ -33,6 +33,9 @@ service cloud.firestore {
     // Gorevli: fotograflari gorup onaylayabilir / reddedebilir
     function isStaff() { return isOwnerAdmin() || staffRole() in ['admin', 'reviewer']; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    // Oyuncular yalnizca Google hesabiyla girer (anonim / sifresiz giris yok)
+    function isGoogle() { return signedIn() && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com' && verified(); }
+    function isPlayer(uid) { return isOwner(uid) && isGoogle(); }
     function optStr(data, key, max) { return data.get(key, '') is string && data.get(key, '').size() <= max; }
     function claimPath(uid, sq) { return /databases/$(db)/documents/users/$(uid)/claims/$(sq); }
 
@@ -63,9 +66,9 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if isOwner(uid) || isStaff();
       allow list: if isStaff();
-      allow create: if isOwner(uid)
+      allow create: if isPlayer(uid)
         && request.resource.data.keys().hasOnly(['name', 'team', 'email', 'photoURL', 'instagram', 'createdAt', 'consentAt'])
-        && request.resource.data.get('consentAt', request.time) == request.time
+        && request.resource.data.get('consentAt', null) == request.time
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
         && optStr(request.resource.data, 'team', 60)
@@ -74,7 +77,7 @@ service cloud.firestore {
         && optStr(request.resource.data, 'instagram', 40)
         && request.resource.data.createdAt == request.time;
       // Oyuncu adini, ekibini, Instagram'ini degistirebilir; e-posta yalnizca Google'a baglaninca (token ile ayni)
-      allow update: if isOwner(uid)
+      allow update: if isPlayer(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team', 'instagram', 'email'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
@@ -87,7 +90,7 @@ service cloud.firestore {
       // Oyuncu "pending" olarak olusturur; durumu yalnizca gorevli/yonetici degistirir.
       match /claims/{sq} {
         allow read: if isOwner(uid) || isStaff();
-        allow create: if isOwner(uid)
+        allow create: if isPlayer(uid)
           && gameOpen()
           && exists(/databases/$(db)/documents/squares/$(sq))
           && request.resource.data.keys().hasOnly(['status', 'createdAt', 'media', 'thumb', 'videoUrl', 'videoPath', 'videoType', 'note', 'storyShared'])
@@ -131,13 +134,13 @@ service cloud.firestore {
           && optStr(request.resource.data, 'reviewNote', 200)
           && optStr(request.resource.data, 'reviewerName', 80);
         // Oyuncu onaylanmamis gorevini geri alip yeniden yukleyebilir
-        allow delete: if isAdmin() || (isOwner(uid) && gameOpen() && resource.data.status != 'approved');
+        allow delete: if isAdmin() || (isPlayer(uid) && gameOpen() && resource.data.status != 'approved');
       }
 
       // Tam boy kanit fotografi (JPEG bayt dizisi, < ~900 KB)
       match /proofs/{sq} {
         allow read: if isOwner(uid) || isStaff();
-        allow create: if isOwner(uid)
+        allow create: if isPlayer(uid)
           && request.resource.data.keys().hasOnly(['img', 'type'])
           && request.resource.data.img is bytes
           && request.resource.data.img.size() <= 420000
@@ -151,7 +154,7 @@ service cloud.firestore {
       // Tahtada gosterilen kucuk resim (< ~40 KB)
       match /thumbs/{sq} {
         allow read: if isOwner(uid) || isStaff();
-        allow create: if isOwner(uid)
+        allow create: if isPlayer(uid)
           && request.resource.data.keys().hasOnly(['img', 'type'])
           && request.resource.data.img is bytes
           && request.resource.data.img.size() <= 40000
@@ -207,13 +210,13 @@ service cloud.firestore {
     }
     match /board/{uid} {
       allow read: if signedIn();
-      allow create: if (isOwner(uid)
+      allow create: if (isPlayer(uid)
           && request.resource.data.keys().hasOnly(['name', 'team', 'avatar'])
           && towerProfileOk(request.resource.data))
         || (isStaff()
           && request.resource.data.keys().hasOnly(['name', 'team', 'avatar', 'lines', 'lineTimes', 'approved', 'updatedAt'])
           && towerProfileOk(request.resource.data) && towerProgressOk(request.resource.data));
-      allow update: if (isOwner(uid)
+      allow update: if (isPlayer(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team', 'avatar'])
           && towerProfileOk(request.resource.data))
         || (isStaff()

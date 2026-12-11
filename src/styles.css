@@ -618,3 +618,12 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
 .tower-page.stage .t3-hint{display:none}
 @media (max-width:860px){.tower-page.stage .tower-layout{grid-template-columns:1fr}}
 @media (max-width:520px){.tower3d{height:62vh;min-height:340px}.tower-tools{width:100%;justify-content:space-between}}
+
+/* ===== Google ile katil ===== */
+.google-join{display:grid;gap:8px;justify-items:start;margin:18px 0 6px}
+.google-btn{display:inline-flex;align-items:center;gap:12px;padding:13px 22px 13px 16px;background:#fff;color:#1f1f1f;border:0;border-radius:14px 4px 14px 4px;font-family:var(--display);font-size:1.05rem;letter-spacing:.04em;text-transform:uppercase;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer}
+.google-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 24px rgba(0,0,0,.4)}
+.google-btn:disabled{opacity:.6;cursor:default}
+.google-join .warn-note{color:var(--wait)}
+.join-panel .join-form{margin-top:8px}
+.join-panel .join-form .cut-btn,.join-panel .join-form button[type=submit]{margin-top:12px}

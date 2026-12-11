@@ -3,7 +3,7 @@ import {
 } from "firebase/firestore";
 import {
   signInWithEmailAndPassword, reauthenticateWithCredential, updatePassword, EmailAuthProvider,
-  linkWithPopup, linkWithRedirect, signInWithPopup, signInWithRedirect, getRedirectResult, signInAnonymously, updateProfile,
+  signInWithPopup, signInWithRedirect, getRedirectResult,
 } from "firebase/auth";
 import { ref as sref, uploadBytesResumable, deleteObject, getDownloadURL } from "firebase/storage";
 import { auth, db, storage, googleProvider, isOwnerUser, isPanelUser, normUsername, ADMIN_USERNAME, PANEL_EMAIL, VIDEO_UPLOAD, VIDEO_MAX_MB } from "./firebase";
@@ -17,21 +17,13 @@ export class GameError extends Error {
 export const cleanName = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 80);
 export const cleanTeam = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 60);
 
-// QR ile hizli giris: sifre yok, kart bu cihazda (Firebase anonim oturum) saklanir.
-let pending = null;
-export async function quickStart(name, team, avatar = null) {
-  pending = { name: cleanName(name), team: cleanTeam(team), avatar };
-  const cred = await signInAnonymously(auth);
-  try { await updateProfile(cred.user, { displayName: pending.name }); } catch { /* onemsiz */ }
-  return cred.user;
-}
-
-// Giris yapan kullanicinin profili yoksa olusturur. Anonim ve adi bilinmiyorsa null doner (ad formu gosterilir).
-export async function ensureUser(user, extra = pending) {
+// Giris yapan oyuncunun profili yoksa olusturur. Ilk giriste (avatar/ad/ekip/KVKK formu doldurulmadan) null doner.
+export async function ensureUser(user, extra = null) {
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
   if (snap.exists()) return snap.data();
-  const name = cleanName(extra?.name || user.displayName || (user.email || "").split("@")[0]);
+  if (!extra?.name) return null; // once katilim formu (KVKK onayi dahil)
+  const name = cleanName(extra.name);
   if (name.length < 2) return null;
   // Ekip listesi varsa: listedeki adla eslestir; ekip doluysa ekipsiz baslat ve haber ver
   let team = cleanTeam(extra?.team);
@@ -39,19 +31,18 @@ export async function ensureUser(user, extra = pending) {
     try { team = await checkTeam(team, user.uid); }
     catch (e) { team = ""; teamNotice = e.friendly || e.message; }
   }
-  if (extra) extra = { ...extra, team };
+  extra = { ...extra, team };
   await setDoc(ref, {
     name,
     team,
-    email: user.isAnonymous ? "" : (user.email || ""),
+    email: user.email || "",
     photoURL: (user.photoURL || "").slice(0, 500),
     instagram: "",
     createdAt: serverTimestamp(),
-    ...(extra?.name ? { consentAt: serverTimestamp() } : {}),
+    consentAt: serverTimestamp(),
   });
   // Bingo Kulesi kaydi (avatar tanitimda secildiyse onunla)
-  try { await saveTowerProfile(user.uid, { name, team: extra?.team, avatar: extra?.avatar }); } catch { /* sonra tamamlanir */ }
-  pending = null;
+  try { await saveTowerProfile(user.uid, { name, team: extra.team, avatar: extra.avatar }); } catch { /* sonra tamamlanir */ }
   return (await getDoc(ref)).data();
 }
 
@@ -60,38 +51,13 @@ const POPUP_FAIL = ["auth/popup-blocked", "auth/operation-not-supported-in-this-
 // Test icin (emulator): yonlendirmeyi zorla
 export const authPrefs = { forceRedirect: false };
 
-const linkErr = (e) => {
-  if (e.code === "auth/credential-already-in-use" || e.code === "auth/email-already-in-use" || e.code === "auth/account-exists-with-different-credential") {
-    return new GameError("Bu Google hesabı zaten başka bir karta bağlı (daha önce onunla giriş yapılmış). Farklı bir Google hesabı seç.");
-  }
-  if (e.code === "auth/provider-already-linked") return new GameError("Kartın zaten bir Google hesabına bağlı.");
+const loginErr = (e) => {
   if (e.code === "auth/network-request-failed") return new GameError("Bağlantı hatası. İnternetini kontrol edip tekrar dene.");
   if (e.code === "auth/operation-not-allowed") return new GameError("Google girişi kapalı. (Yöneticiler: Firebase'de Google sağlayıcısını açın.)");
-  return new GameError(`Bağlanamadı (${e.code || e.message}).`);
+  return new GameError(`Giriş yapılamadı (${e.code || e.message}).`);
 };
 
-async function saveLinkedEmail(u) {
-  const email = u.email || u.providerData.find((p) => p.providerId === "google.com")?.email || "";
-  await u.getIdToken(true); // e-posta iceren yeni token: kural e-postayi token ile karsilastirir
-  await updateDoc(doc(db, "users", u.uid), { email });
-  return email;
-}
-
-// Bu cihazdaki karti Google hesabina bagla: baska telefondan "Google ile kartima don" deyince ayni kart acilir.
-// Kart (uid) degismez; yalnizca giris yontemi eklenir.
-export async function linkGoogle(user, profile) {
-  if (authPrefs.forceRedirect) { await linkWithRedirect(user, googleProvider); return profile; }
-  try {
-    const cred = await linkWithPopup(user, googleProvider);
-    return { ...profile, email: await saveLinkedEmail(cred.user) };
-  } catch (e) {
-    if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request" || e.code === "auth/user-cancelled") return profile;
-    if (POPUP_FAIL.includes(e.code)) { await linkWithRedirect(user, googleProvider); return profile; } // sayfa yonlenir
-    throw linkErr(e);
-  }
-}
-
-// Google ile giris (yonetim / karta donus). Pencere acilamazsa yonlendirme.
+// Google ile giris (oyuncular ve Google hesapli gorevliler). Pencere acilamazsa yonlendirme.
 export async function googleLogin() {
   if (authPrefs.forceRedirect) return signInWithRedirect(auth, googleProvider);
   try { return await signInWithPopup(auth, googleProvider); }
@@ -101,14 +67,13 @@ export async function googleLogin() {
   }
 }
 
-// Yonlendirmeden donuste sonucu isle. { linked: email } | { error } | null
+// Yonlendirmeden donuste hata varsa bildir. { error } | null
 export async function finishRedirect() {
   try {
-    const res = await getRedirectResult(auth);
-    if (res?.operationType === "link") return { linked: await saveLinkedEmail(res.user) };
+    await getRedirectResult(auth);
     return null;
   } catch (e) {
-    return { error: (e.code ? linkErr(e) : e).friendly || e.message };
+    return { error: (e.code ? loginErr(e) : e).friendly || e.message };
   }
 }
 

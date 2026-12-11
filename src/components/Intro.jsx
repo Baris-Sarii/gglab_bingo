@@ -46,12 +46,9 @@ function TowerDemo() {
 }
 
 // Ilk giris tanitimi. play=true: son adimda ad/ekip/avatar alip karti acar. play=false: yalnizca kurallar.
-export default function Intro({ settings, play = true, busy, error, onStart, onClose }) {
+// onGoogle verilirse (giris sayfasi) son adimda "Google ile katil" dugmesi cikar.
+export default function Intro({ settings, onGoogle, busy, error, onClose }) {
   const [step, setStep] = useState(0);
-  const [name, setName] = useState("");
-  const [team, setTeam] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [avatar, setAvatar] = useState(randomAvatar);
   const steps = [
     {
       title: "Hoş geldin!",
@@ -110,23 +107,6 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
       ),
     },
   ];
-  if (play) {
-    steps.push({
-      title: "Avatarını oluştur",
-      body: (
-        <form id="intro-start" className="intro-start" onSubmit={(e) => { e.preventDefault(); if (!consent) return; markIntroSeen(); onStart(name, team, avatar); }}>
-          <AvatarPicker value={avatar} onChange={setAvatar} />
-          <div className="two">
-            <label className="field"><span>Adın soyadın</span>
-              <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <TeamField settings={settings} value={team} onChange={setTeam} />
-          </div>
-          <ConsentCheck settings={settings} checked={consent} onChange={setConsent} />
-          {error && <p className="error">{error}</p>}
-        </form>
-      ),
-    });
-  }
   const last = step === steps.length - 1;
   const close = () => { markIntroSeen(); onClose(); };
   const cur = steps[step];
@@ -142,12 +122,34 @@ export default function Intro({ settings, play = true, busy, error, onStart, onC
           <div className="row">
             {step > 0 && <CutButton variant="ghost" type="button" onClick={() => setStep(step - 1)} disabled={busy}>Geri</CutButton>}
             {!last && <CutButton variant="light" type="button" onClick={() => setStep(step + 1)}>İleri <i>→</i></CutButton>}
-            {last && play && <CutButton variant="light" form="intro-start" disabled={busy || !consent || name.trim().length < 2}>{busy ? "Açılıyor…" : "Kartımı aç"} <i>→</i></CutButton>}
-            {last && !play && <CutButton variant="light" type="button" onClick={close}>Anladım</CutButton>}
+            {last && onGoogle && <CutButton variant="light" type="button" disabled={busy} onClick={() => { markIntroSeen(); onGoogle(); }}>{busy ? "Açılıyor…" : "Google ile katıl"} <i>→</i></CutButton>}
+            {last && !onGoogle && <CutButton variant="light" type="button" onClick={close}>Anladım</CutButton>}
           </div>
         </div>
-        {!last && play && <button className="link small skip" onClick={() => setStep(steps.length - 1)}>Atla, avatarımı yapayım →</button>}
+        {!last && onGoogle && <button className="link small skip" onClick={() => setStep(steps.length - 1)}>Atla →</button>}
+        {last && error && <p className="error">{error}</p>}
       </div>
     </Modal>
+  );
+}
+
+// Google ile ilk giristen sonra: avatar, ad (Google'dan dolu gelir), ekip ve KVKK onayi
+export function JoinForm({ settings, initialName = "", busy, error, onStart }) {
+  const [name, setName] = useState(initialName);
+  const [team, setTeam] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [avatar, setAvatar] = useState(randomAvatar);
+  return (
+    <form className="intro-start join-form" onSubmit={(e) => { e.preventDefault(); if (consent) onStart(name, team, avatar); }}>
+      <AvatarPicker value={avatar} onChange={setAvatar} />
+      <div className="two">
+        <label className="field"><span>Adın soyadın</span>
+          <input required minLength={2} maxLength={80} autoComplete="name" placeholder="Örn. Ayşe Yılmaz" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <TeamField settings={settings} value={team} onChange={setTeam} />
+      </div>
+      <ConsentCheck settings={settings} checked={consent} onChange={setConsent} />
+      {error && <p className="error">{error}</p>}
+      <CutButton variant="light" disabled={busy || !consent || name.trim().length < 2}>{busy ? "Açılıyor…" : "Kartımı aç"} <i>→</i></CutButton>
+    </form>
   );
 }

@@ -14,10 +14,11 @@ Space Grotesk / Inter, kesik köşeli HUD butonları, blueprint ızgarası.
 
 ## Nasıl oynanır?
 
-1. Oyuncu QR'ı okutur, adını (ve isteğe bağlı ekibini) yazar, **Kartımı aç** der. Kart o telefonda saklanır
-   (Firebase anonim oturum). Telefon değiştirme ihtimaline karşı kartta **Google'a bağla** düğmesi vardır;
-   bağlayan oyuncu başka cihazda giriş ekranındaki **"Google ile kartıma dön"** ile aynı kartına döner
-   (kart kimliği değişmez, yüklenen görevler kaybolmaz). Bir Google hesabı yalnızca bir karta bağlanabilir.
+1. Oyuncu QR'ı okutur ve **Google ile katıl** der. **Google'sız giriş yoktur**: kurallar da yalnızca Google ile
+   (e-postası doğrulanmış) giriş yapan oyuncunun profil açmasına, görev yüklemesine ve kuleye yazmasına izin verir.
+   İlk girişte avatarını seçer, adını (Google'dan dolu gelir) ve isteğe bağlı ekibini yazar, KVKK onayını verir
+   (onaysız profil açılamaz). Kart Google hesabına bağlıdır: başka telefondan aynı hesapla girince aynı kart açılır.
+   Eski sürümden kalan Google'sız (anonim) oturumlar açılışta kapatılır ve oyuncuya Google ile girmesi söylenir.
 2. Karttan bir göreve dokunur, görevin tam metnini görür.
 3. Görevi yapar ve **"Yaptım! Onaya gönder"** der. Ne yükleneceğini görevin türü belirler:
    - ✋ **Görevli kontrolü** (5 görev: commit yorumu, senkron esneme, gizli kedi/ördek, çöp basketi, bakışma yarışı):
@@ -106,7 +107,8 @@ başka bir şifreli hesap ya da aynı e-postayla Google'dan gelen biri paneli a�
 `reviewedBy`, `reviewerName` (girişte yazılan ad) ve `reviewedAt` bulunur.
 
 İsteğe bağlı: `.env` → `VITE_ADMIN_EMAILS`'e yazılan Google e-postaları da (ör. şifre unutulursa yedek olarak)
-"Google ile kartıma dön" ile girip paneli açabilir.
+giriş sayfasındaki **Google ile katıl** ile girip paneli açabilir. Görevli olarak eklenen Google hesapları
+oyuncu kartı açmadan panele girer; isterse **Kartım** sekmesinden katılım formunu doldurup oynayabilir.
 
 ## Yönetici paneli
 
@@ -146,8 +148,9 @@ yüklemesine izin verir; gönderildikten sonra video değiştirilemez. Videoyu o
 Gereksinimler: Node.js 20.19+ (22 ile test edildi), bir Google hesabı. Emülatör testleri için Java (JDK 11+).
 
 1. [Firebase konsolunda](https://console.firebase.google.com) proje oluşturun.
-   - **Authentication → Sign-in method**: **Anonymous** (QR ile hızlı giriş), **Email/Password** (🔒 Yönetim girişi)
-     ve **Google** (oyuncunun kartını bağlaması) sağlayıcılarını açın.
+   - **Authentication → Sign-in method**: **Google** (oyuncu girişi) ve **Email/Password** (🔒 Yönetim girişi)
+     sağlayıcılarını açın. **Anonymous kapalı kalsın** (kurallar zaten izin vermez).
+   - **Authentication → Settings → Authorized domains**: sitenin yayınlanacağı alan adını ekleyin (ör. `gglabakdeniz.com`).
    - **Firestore Database → Create database** (production mode, konum örn. `eur3`).
    - Video yüklemesi için: projeyi **Blaze** planına alın ve **Storage → Get started** deyin.
    - **Proje ayarları → Web uygulaması ekle**, yapılandırma değerlerini kopyalayın.
@@ -210,14 +213,14 @@ npm run dev:emulator       # 2. terminal: yönetim hesabını ve 25 görevlik ka
 🔒 Yönetim → kullanıcı adı `gglabakdeniz`. Yerel şifre `.env.emulator.local` → `EMULATOR_PANEL_PASSWORD`
 (git'e girmez; dosya yoksa `.env.emulator`'daki test şifresi kullanılır). `npm run dev:emulator` / `npm run seed:emulator`
 emülatördeki hesabın şifresini bu değere eşitler. Emülatör modunda Auth
-emülatörü Vite üzerinden aynı adresten sunulur; böylece Google girişi/bağlama yayındaki gibi aynı alan adında çalışır.
+emülatörü Vite üzerinden aynı adresten sunulur; böylece Google girişi yayındaki gibi aynı alan adında çalışır.
 Konsoldan: `__test.signIn("admin@example.com", "Admin")`, yönlendirmeli akışı denemek için `__test.forceRedirect(true)`.
 
 ## Testler
 
 ```bash
 npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (20 test)
-npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (160 test)
+npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (166 test)
 ```
 `npm run test:rules` kendi emülatörünü ayrı portlarda açar (`firebase.test.json`: 8180 / 9299); geliştirme emülatörü
 (`npm run emulators`) açıkken de çalışır ve onun verisine dokunmaz.
