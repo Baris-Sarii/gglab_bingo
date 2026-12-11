@@ -4,8 +4,8 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 import QRCode from "qrcode";
-import { reviewTask, setStaff, removeStaff, changePanelPassword, staffMarkDone, removeClaim, givePrize, revokePrize, prizeCode, normCode, purgeMedia } from "../game";
-import { auth, ADMIN_EMAILS } from "../firebase";
+import { reviewTask, setStaff, removeStaff, changePanelPassword, staffMarkDone, removeClaim, givePrize, revokePrize, prizeCode, normCode, purgeMedia, setBlocked, postAnnouncement, clearAnnouncement } from "../game";
+import { auth, ADMIN_EMAILS, VIDEO_UPLOAD, VIDEO_MAX_MB, VIDEO_MAX_SEC } from "../firebase";
 import { scoreboard, winners, toCsv, gridCols, isFilled, findBingos, reviewPriority } from "../logic";
 import { DEFAULT_TASKS, KIND_LABEL, kindOf } from "../tasks";
 
@@ -13,7 +13,7 @@ const KIND_ICON_MINI = { none: "✋", photo: "📷", shot: "📱", video: "🎬"
 const MEDIA_ICON = { none: "✋", photo: "📷", video: "🎬", link: "🔗" };
 const hasThumb = (c) => c.thumb ?? true; // eski kayitlarda hep vardi
 import { DEFAULT_SETTINGS } from "../settings";
-import { Modal, Evidence, Thumb, StatusTag, CutButton, msOf, fmtTime, askConfirm } from "./ui";
+import { Modal, Evidence, Thumb, StatusTag, CutButton, msOf, fmtTime, askConfirm, fmtDuration } from "./ui";
 
 // [anahtar, etiket, yalnizca yonetici mi]
 const TABS = [
@@ -43,6 +43,17 @@ export default function Admin({ settings, role, panel, prizes = {} }) {
     (s) => setStaffList(s.docs.map((d) => ({ email: d.id, ...d.data({ serverTimestamps: "estimate" }) }))), () => {}), []);
   useEffect(() => onSnapshot(query(collection(db, "squares"), orderBy("order")),
     (s) => setSquares(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
+  const [blockedList, setBlockedList] = useState([]);
+  useEffect(() => onSnapshot(collection(db, "blocked"), (s) => setBlockedList(s.docs.map((d) => d.id)), () => {}), []);
+  const blocked = useMemo(() => new Set(blockedList), [blockedList]);
+  const toggleBlock = async (uid, name) => {
+    const on = !blocked.has(uid);
+    const ok = await askConfirm(on
+      ? { title: "Oyuncu engellensin mi?", text: `${name || "Oyuncu"} yeni görev gönderemez ve kuleden gizlenir; kazananlar listesine ve ödül masasına girmez. Engeli istediğin zaman kaldırabilirsin.`, ok: "Engelle", danger: true }
+      : { title: "Engel kaldırılsın mı?", text: `${name || "Oyuncu"} yeniden görev gönderebilir ve kulede görünür.`, ok: "Engeli kaldır" });
+    if (!ok) return;
+    try { await setBlocked(uid, on); } catch (e) { setErr(e.message); }
+  };
 
   const byUser = useMemo(() => {
     const m = {};
@@ -64,6 +75,10 @@ export default function Admin({ settings, role, panel, prizes = {} }) {
     .map((c) => ({ c, p: prioOf(c) }))
     .sort((a, b) => b.p - a.p || (msOf(a.c) || 0) - (msOf(b.c) || 0)), [claims, squares, byUser, settings.columns]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Ayni fotograf baska gonderide de varsa gorevliyi uyar
+  const dupsOf = (c) => (c?.hash ? claims.filter((x) => x.hash === c.hash && !(x.uid === c.uid && x.sq === c.sq))
+    .map((x) => `${userMap[x.uid]?.nick || userMap[x.uid]?.name || "?"} · Görev ${String((sqMap[x.sq]?.index ?? 0) + 1).padStart(2, "0")}`) : []);
+
   // Inceleme penceresi (her sekmeden acilabilir)
   const [open, setOpen] = useState(null); // {uid, sq}
 
@@ -77,11 +92,14 @@ export default function Admin({ settings, role, panel, prizes = {} }) {
         ))}
       </nav>
       {err && <p className="error">Veri okunamadı: {err}. Kuralları yüklediniz mi ve hesabınıza rol atandı mı?</p>}
+      {VIDEO_UPLOAD
+        ? <p className="muted small">🎬 Oyuncular videoyu en fazla <b>{fmtDuration(VIDEO_MAX_SEC)}</b> ve <b>{VIDEO_MAX_MB} MB</b> yükleyebilir (yükleme alanında kendilerine de yazıyor).</p>
+        : <p className="muted small">🎬 Video dosyası yüklenmiyor: video görevlerinde oyuncu bağlantı ekler ya da görevli yerinde kontrol eder.</p>}
       {!isAdmin && tab === "review" && <p className="muted small">Görevli olarak oyuncuların yüklediği fotoğrafları kontrol edip onaylıyorsun. Şüphelendiğin görevi oyuncudan yanında tekrar yapmasını isteyebilirsin.</p>}
 
       {tab === "review" && <ReviewQueue claims={claims} pendingSorted={pendingSorted} userMap={userMap} sqMap={sqMap} onOpen={setOpen} />}
-      {tab === "players" && <Players rows={rows} squares={squares} byUser={byUser} opts={opts} onOpen={setOpen} />}
-      {tab === "winners" && <><Winners rows={rows} settings={settings} /><PrizeDesk rows={rows} settings={settings} prizes={prizes} /></>}
+      {tab === "players" && <Players rows={rows} squares={squares} byUser={byUser} opts={opts} onOpen={setOpen} blocked={blocked} onBlock={toggleBlock} />}
+      {tab === "winners" && <><Winners rows={rows.filter((r) => !blocked.has(r.uid))} settings={settings} /><PrizeDesk rows={rows.filter((r) => !blocked.has(r.uid))} settings={settings} prizes={prizes} /></>}
       {tab === "team" && isAdmin && <Team staff={staff} />}
       {tab === "tasks" && isAdmin && <Tasks squares={squares} />}
       {tab === "settings" && isAdmin && <Settings settings={settings} />}
@@ -91,6 +109,7 @@ export default function Admin({ settings, role, panel, prizes = {} }) {
       {open && (
         <ReviewModal
           key={`${open.uid}/${open.sq}`}
+          dups={dupsOf(byUser[open.uid]?.[open.sq])} isBlocked={blocked.has(open.uid)} onBlock={() => toggleBlock(open.uid, userMap[open.uid]?.name)}
           claim={byUser[open.uid]?.[open.sq]} user={userMap[open.uid]} square={sqMap[open.sq]}
           prio={reviewPriority(open.sq, squares, byUser[open.uid], opts)}
           next={() => {
@@ -148,7 +167,9 @@ function ReviewQueue({ claims, pendingSorted, userMap, sqMap, onOpen }) {
   );
 }
 
-function ReviewModal({ claim, user, square, next, onClose, prio = 0 }) {
+const REASONS = ["Uygunsuz içerik", "Aynı fotoğraf başka yerde kullanılmış", "Görevle ilgisiz", "Bulanık / okunmuyor", "Story paylaşımı görünmüyor", "Görevi yanımda tekrar yap"];
+
+function ReviewModal({ claim, user, square, next, onClose, prio = 0, dups = [], isBlocked = false, onBlock }) {
   const [note, setNote] = useState(claim?.reviewNote || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -188,6 +209,8 @@ function ReviewModal({ claim, user, square, next, onClose, prio = 0 }) {
           <h2 className="task-title">{square.icon} {square.title}</h2>
           {claim.status === "pending" && prio > 0 && <p className="prio-note">{prio === 2 ? "🏆 Onaylarsan bu oyuncu İLK bingosunu yapar." : "⚡ Onaylarsan bu oyuncu bir bingo daha yapar."}</p>}
           <p className="task-text">{square.text}</p>
+          {dups.length > 0 && <p className="dup-note" role="alert">⚠️ Bu fotoğraf başka bir gönderide de var: <b>{dups.slice(0, 3).join(" · ")}</b>{dups.length > 3 ? ` +${dups.length - 3}` : ""}. Aynı fotoğrafı farklı görevde kullanmak kural dışıdır.</p>}
+          {isBlocked && <p className="dup-note" role="alert">🚫 Bu oyuncu engelli.</p>}
           <dl className="meta">
             <dt>Oyuncu</dt><dd>{user?.name || "?"}{user?.nick && ` “${user.nick}”`} <small className="muted">{user?.team || user?.email}</small></dd>
             <dt>{claim.byStaff ? "İşaretlenme" : "Yüklenme"}</dt><dd>{fmtTime(msOf(claim))}{claim.byStaff && <small className="muted block">Oyuncu göndermedi; görevli yerinde görüp onayladı.</small>}</dd>
@@ -202,11 +225,15 @@ function ReviewModal({ claim, user, square, next, onClose, prio = 0 }) {
             <span>Oyuncuya not / ret sebebi</span>
             <input maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Örn. fotoğrafta bardak sayısı 10'dan az" />
           </label>
+          <div className="chips" aria-label="Hazır ret sebepleri">
+            {REASONS.map((r) => <button type="button" key={r} className="chip" onClick={() => setNote(r)}>{r}</button>)}
+          </div>
           {err && <p className="error">{err}</p>}
           <div className="row">
             <CutButton variant="danger" onClick={() => act("rejected")} disabled={busy}>✕ Reddet</CutButton>
             <CutButton variant="ok" onClick={() => act("approved")} disabled={busy}>✓ Onayla</CutButton>
           </div>
+          {onBlock && <button type="button" className="link small" onClick={onBlock} disabled={busy}>{isBlocked ? "Engeli kaldır" : "🚫 Oyuncuyu engelle (uygunsuz içerik / hile)"}</button>}
           {claim.status === "pending" && <p className="muted small kbd-hint"><kbd>O</kbd> onayla · <kbd>R</kbd> reddet · <kbd>→</kbd> sonrakine atla</p>}
           {claim.byStaff
             ? <button className="link small" onClick={async () => {
@@ -220,7 +247,7 @@ function ReviewModal({ claim, user, square, next, onClose, prio = 0 }) {
   );
 }
 
-function Players({ rows, squares, byUser, opts, onOpen }) {
+function Players({ rows, squares, byUser, opts, onOpen, blocked, onBlock }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(null);
   const shown = rows.filter((r) => !q || `${r.name} ${r.nick || ""} ${r.team} ${r.email} ${r.instagram}`.toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")));
@@ -249,7 +276,7 @@ function Players({ rows, squares, byUser, opts, onOpen }) {
             {shown.map((r) => (
               <tr key={r.uid} className={sel === r.uid ? "sel" : ""}>
                 <td>{rows.indexOf(r) + 1}</td>
-                <td><button className="link" onClick={() => setSel(sel === r.uid ? null : r.uid)}>{r.name}</button>{r.nick && <small className="muted"> “{r.nick}”</small>}
+                <td>{blocked.has(r.uid) && <span title="Engelli">🚫 </span>}<button className="link" onClick={() => setSel(sel === r.uid ? null : r.uid)}>{r.name}</button>{r.nick && <small className="muted"> “{r.nick}”</small>}
                   <small className="muted block">{[r.team, r.instagram && `@${r.instagram}`].filter(Boolean).join(" · ") || (r.email ? "Google'a bağlı" : "Bu cihazda")}</small></td>
                 <td className="ok">{r.approved}</td><td className="wait">{r.pending}</td><td className="bad">{r.rejected}</td>
                 <td>{fmtTime(r.bingoAt)}</td>
@@ -259,16 +286,18 @@ function Players({ rows, squares, byUser, opts, onOpen }) {
           </tbody>
         </table>
       </div>
-      {sel && <MiniBoard uid={sel} name={rows.find((r) => r.uid === sel)?.name} squares={squares} claims={byUser[sel] || {}} opts={opts} onOpen={onOpen} />}
+      {sel && <MiniBoard uid={sel} name={rows.find((r) => r.uid === sel)?.name} squares={squares} claims={byUser[sel] || {}} opts={opts} onOpen={onOpen}
+        isBlocked={blocked.has(sel)} onBlock={() => onBlock(sel, rows.find((r) => r.uid === sel)?.name)} />}
     </section>
   );
 }
 
-function MiniBoard({ uid, name, squares, claims, opts, onOpen }) {
+function MiniBoard({ uid, name, squares, claims, opts, onOpen, isBlocked, onBlock }) {
   const lines = new Set(findBingos(squares, claims, opts).flat());
   return (
     <div className="panel mini">
-      <h3>{name} · kart</h3>
+      <h3>{name} · kart {isBlocked && <span className="tag st-rejected">🚫 Engelli</span>}</h3>
+      <div className="row"><button type="button" className="link small" onClick={onBlock}>{isBlocked ? "Engeli kaldır" : "🚫 Oyuncuyu engelle (uygunsuz içerik / hile)"}</button></div>
       <p className="muted small">Kutuya tıkla: gönderilmiş görevi incele/onayla. Gönderilmemiş ✋ görevleri (fotoğraf/video istemeyenler)
         yerinde gördüysen buradan onaylayabilirsin. Fotoğraf/video isteyen görevlerde oyuncunun yüklemesi beklenir.
         {Object.keys(claims).length === 0 && <b className="block">Bu oyuncu henüz hiçbir görevi göndermedi.</b>}</p>
@@ -592,6 +621,14 @@ function Settings({ settings }) {
 
   return (
     <>
+    <AnnounceBox />
+    <section className="panel form" style={{ marginTop: 14 }}>
+      <h3>🎬 Video yükleme sınırı</h3>
+      <p className="muted small">{VIDEO_UPLOAD
+        ? <>Açık: oyuncular en fazla <b>{fmtDuration(VIDEO_MAX_SEC)}</b> ve <b>{VIDEO_MAX_MB} MB</b> video yükleyebilir. Bu sınır video yükleme alanında oyunculara da gösterilir.</>
+        : <>Kapalı: video dosyası yüklenmez; video görevlerinde oyuncu bağlantı (Drive, YouTube, Instagram) ekler ya da görevli yerinde kontrol eder.</>}
+        {" "}Sınırı değiştirmek için <code>src/firebase.js</code> (VIDEO_MAX_SEC, VIDEO_MAX_MB) ve <code>VITE_VIDEO_UPLOAD</code> ayarına bakın.</p>
+    </section>
     <QrCard />
     <form className="panel form" onSubmit={save} style={{ marginTop: 14 }}>
       <label className="check big"><input type="checkbox" checked={f.gameOpen} onChange={set("gameOpen")} /><span>Oyun açık (kapalıyken kimse görev yükleyemez)</span></label>
@@ -618,6 +655,36 @@ function Settings({ settings }) {
   );
 }
 
+// Duyuru: yazilan metin oyuncularin acik olan tum cihazlarinda pencere olarak cikar
+function AnnounceBox() {
+  const [cur, setCur] = useState(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => onSnapshot(doc(db, "config", "announce"), (d) => setCur(d.exists() ? d.data({ serverTimestamps: "estimate" }) : null), () => {}), []);
+  const send = async () => {
+    if (!(await askConfirm({ title: "Duyuru gönderilsin mi?", text: "Açık olan tüm telefon ve bilgisayarlarda hemen pencere olarak çıkar.", ok: "Herkese gönder" }))) return;
+    setBusy(true); setMsg("");
+    try { await postAnnouncement(text); setText(""); setMsg("Duyuru gönderildi."); } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const clear = async () => { setBusy(true); try { await clearAnnouncement(); setMsg("Duyuru kaldırıldı."); } catch (e) { setMsg(e.message); } setBusy(false); };
+  return (
+    <section className="panel form" style={{ marginTop: 14 }}>
+      <h3>📢 Duyuru</h3>
+      <p className="muted small">Yazdığın mesaj, siteyi açık tutan tüm oyuncularda pop-up olarak çıkar (kapatana kadar bir kez). Sonradan girenler de görür.</p>
+      {cur?.active && cur.text && <p className="announce-live"><b>Şu an yayında:</b> “{cur.text}”</p>}
+      <label className="field"><span>Mesaj ({text.length}/300)</span>
+        <textarea rows={3} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Örn. Sürpriz ödül masası 17.00'de açılacak." /></label>
+      {msg && <p className="toast inline">{msg}</p>}
+      <div className="row">
+        {cur?.active && <CutButton type="button" variant="ghost" onClick={clear} disabled={busy}>Yayındaki duyuruyu kaldır</CutButton>}
+        <CutButton type="button" variant="light" onClick={send} disabled={busy || !text.trim()}>Herkese gönder</CutButton>
+      </div>
+    </section>
+  );
+}
+
 // Ortak yonetim sifresini degistir. Yeni sifreyi tum ekibe iletmek gerekir.
 // Etkinlik sonrasi: tum fotograf ve videolari sil (KVKK, depolama maliyeti)
 function PurgeMedia({ claims }) {
@@ -639,7 +706,7 @@ function PurgeMedia({ claims }) {
   return (
     <section className="panel form danger-zone" style={{ marginTop: 14 }}>
       <h3>🧹 Etkinlik sonrası temizlik</h3>
-      <p className="muted small">Aydınlatma metninde söz verildiği gibi, etkinlik bittikten sonra en geç 30 gün içinde fotoğraf ve videoları silin.
+      <p className="muted small">Aydınlatma metninde söz verildiği gibi, etkinlik bittikten sonra en geç 60 gün içinde fotoğraf ve videoları silin.
         Görev durumları, kule, kazananlar ve CSV kalır; yalnızca dosyalar gider. Önce gerekirse Kazananlar sekmesinden CSV alın.</p>
       <p><b>{withMedia.length}</b> gönderide dosya var ({videos} video).</p>
       <label className="field narrowf"><span>Onaylamak için <b>SİL</b> yazın</span><input value={txt} onChange={(e) => setTxt(e.target.value)} /></label>

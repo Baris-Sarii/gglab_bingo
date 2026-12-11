@@ -22,6 +22,9 @@ export function CutButton({ variant = "light", className = "", children, ...rest
 }
 
 // Pencere: body'ye tasinir (form icinden acilsa bile formu gondermez); ic ice acilirsa Esc yalnizca en ustekini kapatir
+// 30 -> "30 saniye", 90 -> "1 dk 30 sn", 120 -> "2 dakika"
+export const fmtDuration = (sec) => (sec >= 60 ? (sec % 60 ? `${Math.floor(sec / 60)} dk ${sec % 60} sn` : `${sec / 60} dakika`) : `${sec} saniye`);
+
 export function Modal({ onClose, children, wide }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -215,12 +218,12 @@ export function WinCondition({ columns = false, compact = false }) {
       <span className="wc-icon" aria-hidden="true">🏆</span>
       <p>
         {columns ? <>
-          <b>5'li bir hattı yatay, dikey ya da çapraz tamamla, ödülü kazan!</b>
+          <b>5'li bir hattı yatay, dikey ya da çapraz tamamla, sürpriz ödülü kazan!</b>
           <small>Her yön geçerli: soldan sağa, sağdan sola, yukarıdan aşağı, aşağıdan yukarı ya da çapraz (5 satır, 5 sütun, 2 çapraz; toplam 12 hat).{" "}
             {!compact && <>Kart, <strong>her hatta her görev türünden</strong> (✋ görevli kontrolü, 📷 fotoğraf/ekran görüntüsü, 🎬 video) en az bir görev ve en az <strong>2 SARI Instagram story görevi</strong> olacak şekilde dizildi. </>}
             Hattaki 5 görevin hepsi onaylanınca bingo olur.</small>
         </> : <>
-          <b>Soldan sağa 5'li bir hattı düz veya çapraz olarak tamamla, ödülü kazan!</b>
+          <b>Soldan sağa 5'li bir hattı düz veya çapraz olarak tamamla, sürpriz ödülü kazan!</b>
           <small>Dikey sütunlar sayılmaz. Hattaki 5 görevin hepsi onaylanınca bingo olur.</small>
         </>}
       </p>
@@ -292,7 +295,7 @@ export function PrivacyText({ settings }) {
         <li><b>Neden:</b> oyunu yürütmek, görevleri kontrol edip onaylamak, Bingo Kulesi'ni ve kazananları göstermek, ödülleri teslim etmek.</li>
         <li><b>Kim görür:</b> adın, ekibin, avatarın ve bingo sayın kuledeki tüm katılımcılara görünür. Fotoğraf ve videolarını yalnızca sen ve organizasyon ekibi görür; izin almadan paylaşılmaz.</li>
         <li><b>Nerede:</b> Google Firebase (bulut) üzerinde saklanır.</li>
-        <li><b>Ne kadar:</b> fotoğraf ve videolar etkinlik bittikten sonra en geç 30 gün içinde silinir. Ad ve sonuç listesi etkinlik kaydı olarak tutulabilir.</li>
+        <li><b>Ne kadar:</b> fotoğraf ve videolar etkinlik bittikten sonra en geç 60 gün içinde silinir. Ad ve sonuç listesi etkinlik kaydı olarak tutulabilir.</li>
         <li><b>Hakların:</b> KVKK 11. madde kapsamında verilerine erişme, düzeltilmesini ya da silinmesini isteme hakkın var. Görevlilere ya da GG Lab'e (gglabakdeniz.com) ulaşman yeterli.</li>
       </ul>
       <p className="muted small">Fotoğraflarda başka kişiler varsa onların da iznini alarak çek.</p>

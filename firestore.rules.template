@@ -99,8 +99,11 @@ service cloud.firestore {
         allow create: if isPlayer(uid)
           && gameOpen()
           && exists(/databases/$(db)/documents/squares/$(sq))
-          && request.resource.data.keys().hasOnly(['status', 'createdAt', 'media', 'thumb', 'videoUrl', 'videoPath', 'videoType', 'note', 'storyShared'])
+          && request.resource.data.keys().hasOnly(['status', 'createdAt', 'media', 'thumb', 'videoUrl', 'videoPath', 'videoType', 'note', 'storyShared', 'hash'])
           && request.resource.data.status == 'pending'
+          // gorevlinin engelledigi oyuncu gorev gonderemez
+          && !exists(/databases/$(db)/documents/blocked/$(uid))
+          && optStr(request.resource.data, 'hash', 40)
           && request.resource.data.createdAt == request.time
           && optStr(request.resource.data, 'videoUrl', 500)
           && optStr(request.resource.data, 'note', 280)
@@ -230,7 +233,35 @@ service cloud.firestore {
           && towerProfileOk(request.resource.data))
         || (isStaff()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'team', 'lines', 'lineTimes', 'approved', 'updatedAt'])
-          && towerProfileOk(request.resource.data) && towerProgressOk(request.resource.data));
+          && towerProfileOk(request.resource.data) && towerProgressOk(request.resource.data))
+        // gorevli: oyuncuyu kuleden gizle / geri getir
+        || (isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden'])
+          && request.resource.data.hidden is bool);
+      allow delete: if isAdmin();
+    }
+
+    // Engellenen oyuncular: yalnizca gorevli yazar; oyuncu kendi kaydini okuyup bilgilendirilir
+    match /blocked/{uid} {
+      allow read: if isStaff() || isOwner(uid);
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['at', 'by', 'byName', 'note'])
+        && request.resource.data.at == request.time
+        && request.resource.data.by == request.auth.uid
+        && optStr(request.resource.data, 'byName', 80)
+        && optStr(request.resource.data, 'note', 120);
+      allow delete: if isStaff();
+    }
+
+    // Duyuru: yalnizca yonetici yazar; giris yapmis herkes okur (acik cihazlarda pencere olarak cikar)
+    match /config/announce {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['text', 'active', 'at', 'byName'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300
+        && request.resource.data.active is bool
+        && request.resource.data.at == request.time
+        && optStr(request.resource.data, 'byName', 80);
       allow delete: if isAdmin();
     }
 

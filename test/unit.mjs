@@ -1,6 +1,7 @@
 // Saf oyun mantigi testleri: node test/unit.mjs
 import * as AV from "../src/components/avatarData.js";
 import assert from "node:assert/strict";
+import { isProfane, hasLinkOrContact } from "../src/moderation.js";
 import {
   bingoLines, findBingos, cardsToBingo, firstBingoAt, isGameOpen, score, pad4,
   cleanUrl, cleanInstagram, scoreboard, winners, toCsv, gridCols, towerProgress, towerFloors, rankTower, reviewPriority,
@@ -162,6 +163,12 @@ t("varsayilan kart: 12 hattin her birinde her tur (gorevli, gorsel, video) ve en
     assert.ok(ts.filter((x) => x.story).length >= 2, `hat ${l} : 2'den az story`);
   }
   assert.equal(bingoLines(25, { columns: true }).length, 12);
+});
+t("uygunsuz ifade filtresi: kotulari yakalar, masum kelimeleri engellemez", () => {
+  for (const x of ["siktir git", "S1kt1r", "AMK", "orospu cocugu", "fuck you", "sh1t", "Nigga", "porno", "siiiktir", "s i k t i r", "Yarrak"]) assert.ok(isProfane(x), x);
+  for (const x of ["Sikici", "Amina", "Amca", "Ayşe Yılmaz", "Sıkıntı", "Pixel Pirates", "Bug Hunters", "Shiitake", "Class", "Assistant", "Dickson", "Cunta", "Akdeniz GGJ", "Serkan", "Kankalar"]) assert.ok(!isProfane(x), x);
+  assert.ok(hasLinkOrContact("www.site.com") && hasLinkOrContact("ali@x.com") && hasLinkOrContact("05321234567"));
+  assert.ok(!hasLinkOrContact("Pixel Pirates 2") && !hasLinkOrContact("masa 12"));
 });
 console.log(`
 ${n} birim testi gecti.`);

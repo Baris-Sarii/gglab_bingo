@@ -642,3 +642,13 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
 .person{display:grid;gap:.2rem}
 
 .win-cond small strong{color:#fff;font-weight:700;font-family:inherit;text-transform:none;letter-spacing:0;font-size:inherit}
+
+/* Duyuru, video siniri, moderasyon */
+.announce-text{font-size:1.15rem;line-height:1.5;margin:.4rem 0 1rem;white-space:pre-wrap;color:#fff}
+.announce-live{margin:.3rem 0;padding:.5rem .7rem;border-radius:8px;background:rgba(255,201,77,.12);border:1px solid rgba(255,201,77,.45);font-size:.9rem}
+.limit-note{margin:.2rem 0 .5rem;padding:.5rem .7rem;border-radius:8px;background:rgba(77,163,255,.12);border:1px solid rgba(77,163,255,.4);font-size:.85rem;line-height:1.4}
+.blocked-note{margin:.5rem 0;padding:.7rem .9rem;border-radius:10px;background:rgba(255,93,108,.14);border:1px solid rgba(255,93,108,.5);color:#ffd0d5;font-size:.9rem;line-height:1.45}
+.dup-note{margin:.4rem 0;padding:.5rem .7rem;border-radius:8px;background:rgba(255,160,60,.15);border:1px solid rgba(255,160,60,.55);font-size:.85rem;line-height:1.4}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:.2rem 0 .6rem}
+.chip{padding:5px 10px;border-radius:999px;border:1px solid var(--hud-line);background:var(--hud-panel);color:var(--muted);font-size:.75rem}
+.chip:hover{color:#fff;border-color:rgba(255,201,77,.6)}

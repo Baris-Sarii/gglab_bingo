@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { collection, onSnapshot, query, orderBy } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, orderBy } from "firebase/firestore";
 import { db } from "../firebase";
 import { findBingos, cardsToBingo, gridCols, isGameOpen } from "../logic";
 import Confetti from "./Confetti";
@@ -58,7 +58,7 @@ function PrizeCard({ uid, me, entries, prizes, settings }) {
     return (
       <section className="prize-card done">
         <span className="pc-icon">🎁</span>
-        <div><b>Ödülünü aldın ✓</b><small>{t ? t.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : ""}{mine.byName ? ` · ${mine.byName}` : ""} · Kulede tırmanmaya devam!</small></div>
+        <div><b>Sürpriz ödülünü aldın ✓</b><small>{t ? t.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : ""}{mine.byName ? ` · ${mine.byName}` : ""} · Kulede tırmanmaya devam!</small></div>
       </section>
     );
   }
@@ -66,7 +66,7 @@ function PrizeCard({ uid, me, entries, prizes, settings }) {
     return (
       <section className="prize-card out">
         <span className="pc-icon">🎉</span>
-        <div><b>Bingo yaptın!</b><small>Ödüller ilk {limit} kişiye; sen {order}. oldun. Kulede tırmanmaya devam, zirve seni bekliyor!</small></div>
+        <div><b>Bingo yaptın!</b><small>Sürpriz ödüller ilk {limit} kişiye; sen {order}. oldun. Kulede tırmanmaya devam, zirve seni bekliyor!</small></div>
       </section>
     );
   }
@@ -74,8 +74,8 @@ function PrizeCard({ uid, me, entries, prizes, settings }) {
     <section className="prize-card">
       <span className="pc-icon">🏆</span>
       <div>
-        <b>BİNGO! Ödülünü almak için organizasyon masasına gel.</b>
-        <small>Görevliye bu ekranı ve kodunu göster.{limit ? ` Kalan ödül: ${Math.max(0, limit - given)}/${limit}` : ""}</small>
+        <b>BİNGO! Sürpriz ödülünü almak için organizasyon masasına gel.</b>
+        <small>Görevliye bu ekranı ve kodunu göster.{limit ? ` Kalan sürpriz ödül: ${Math.max(0, limit - given)}/${limit}` : ""}</small>
       </div>
       <span className="pc-code" aria-label="Ödül kodu">{prizeCode(uid)}</span>
     </section>
@@ -92,6 +92,8 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
   const [toast, setToast] = useState("");
   const [confetti, setConfetti] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const [blocked, setBlocked] = useState(false); // gorevli oyuncuyu askiya aldiysa
+  useEffect(() => onSnapshot(doc(db, "blocked", user.uid), (d) => setBlocked(d.exists()), () => setBlocked(false)), [user.uid]);
 
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(i); }, []);
   useEffect(() => onSnapshot(query(collection(db, "squares"), orderBy("order")),
@@ -176,6 +178,8 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
       )}
       {notice && <div className="closed">{notice}</div>}
 
+      {blocked && <p className="blocked-note" role="alert">🚫 Hesabın bir görevli tarafından askıya alındı: yeni görev gönderemezsin ve kulede görünmezsin.
+        Bir yanlışlık olduğunu düşünüyorsan organizasyon masasına başvur.</p>}
       <WinCondition columns={!!settings.columns} />
 
       <div className="legend">
@@ -217,7 +221,7 @@ export default function Board({ user, profile, setProfile, settings, tower, onTo
           index={list.findIndex((s) => s.id === active.id)}
           claim={claims[active.id]}
           user={user} profile={profile} setProfile={setProfile}
-          settings={settings} open={open}
+          settings={settings} open={open && !blocked} blocked={blocked}
           onClose={() => setActive(null)}
           onDone={(m) => { setActive(null); flash(m); }}
         />

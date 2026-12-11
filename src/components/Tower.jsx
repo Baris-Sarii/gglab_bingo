@@ -20,7 +20,8 @@ export function useTower(uid) {
     if (!uid) return undefined;
     prev.current = null;
     return onSnapshot(collection(db, "board"), (s) => {
-      const list = s.docs.map((d) => ({ uid: d.id, ...d.data() }));
+      // gorevlinin gizledigi (engellenen) oyuncular kuleden cikar; kendi kaydini yine gorur
+      const list = s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((e) => !e.hidden || e.uid === uid);
       const before = prev.current;
       if (before) {
         const ev = [];
@@ -137,7 +138,7 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
             <div><b>{me.rank}. sıradasın</b><small>{me.lines ? `${me.lines}. kat · ${me.lines} bingo` : "Başlangıçtasın · ilk bingoyu yap!"}</small></div>
           </div>
         )}
-        {prizeLeft != null && <div className={`prize-left ${prizeLeft ? "" : "none"}`}><b>{prizeLeft}</b><small>{prizeLeft ? "ödül kaldı 🎁" : "ödüller bitti"}</small></div>}
+        {prizeLeft != null && <div className={`prize-left ${prizeLeft ? "" : "none"}`}><b>{prizeLeft}</b><small>{prizeLeft ? "sürpriz ödül kaldı 🎁" : "ödüller bitti"}</small></div>}
         <div className="tower-tools">
           {gl && !stage && (
             <div className="seg" role="group" aria-label="Kule görünümü">

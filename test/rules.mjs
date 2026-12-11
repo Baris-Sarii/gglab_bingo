@@ -285,6 +285,37 @@ await ok("yeniden yukleme", submit(alice, "alice", "g02", { claim: { storyShared
 await ok("videolu gorevi geri alma", withdraw(qr, "qr1", "g03"));
 await ok("geri alininca video silinir", deleteObject(sref(st("qr1"), "users/qr1/videos/g03")));
 
+console.log("Moderasyon: engelleme, parmak izi, duyuru");
+await setDoc(doc(adm, "staff", "gorevli@x.com"), staffDoc("adm", "reviewer")); // onceki testlerde kaldirilmisti
+const blk = (by) => ({ at: serverTimestamp(), by, byName: "Görevli", note: "uygunsuz" });
+await ok("oyuncu parmak izi (hash) ile gonderir", submit(bob, "bob", "g05", { claim: { hash: "ab12cd34ef56ab12cd34ef56ab12cd34" } }));
+await no("cok uzun hash", submit(alice, "alice", "g05", { claim: { hash: "x".repeat(41) } }));
+await no("oyuncu baskasini engelleyemez", setDoc(doc(alice, "blocked", "bob"), blk("alice")));
+await no("oyuncu kendini engelleyip acamaz", setDoc(doc(alice, "blocked", "alice"), blk("alice")));
+await no("engeli oyuncu silemez", deleteDoc(doc(alice, "blocked", "bob")));
+await ok("gorevli engeller", setDoc(doc(rev, "blocked", "dave"), blk("rev")));
+await no("engel kaydinda sahte gorevli kimligi", setDoc(doc(rev, "blocked", "erin"), blk("baska")));
+await ok("engelli oyuncu kendi engel kaydini okur", getDoc(doc(mk("dave"), "blocked", "dave")));
+await no("baskasinin engel kaydini okuma", getDoc(doc(alice, "blocked", "dave")));
+await ok("gorevli engel listesini okur", getDocs(collection(rev, "blocked")));
+await ok("dave profil", user(mk("dave"), "dave"));
+await no("engelli oyuncu gorev gonderemez", submit(mk("dave"), "dave", "g01"));
+await ok("gorevli engelli oyuncuyu kuleden gizler", (async () => { await setDoc(doc(mk("dave"), "board", "dave"), { name: "Dave", team: "Pixel" }); await updateDoc(doc(rev, "board", "dave"), { hidden: true }); })());
+await no("oyuncu gizliligi kaldiramaz", updateDoc(doc(mk("dave"), "board", "dave"), { hidden: false }));
+await no("gorevli gizlemeyle baska alan yazamaz", updateDoc(doc(rev, "board", "dave"), { hidden: true, lines: 5 }));
+await ok("gorevli engeli kaldirir", deleteDoc(doc(rev, "blocked", "dave")));
+await ok("engel kalkinca gorev gonderir", submit(mk("dave"), "dave", "g01"));
+const ann = (extra = {}) => ({ text: "Odul masasi 17.00'de", active: true, at: serverTimestamp(), byName: "Yönetim", ...extra });
+await ok("yonetici duyuru yazar", setDoc(doc(adm, "config", "announce"), ann()));
+await ok("giris yapan herkes duyuruyu okur", getDoc(doc(alice, "config", "announce")));
+await no("girissiz duyuru okunamaz", getDoc(doc(anon, "config", "announce")));
+await no("oyuncu duyuru yazamaz", setDoc(doc(alice, "config", "announce"), ann()));
+await no("gorevli (yonetici degil) duyuru yazamaz", setDoc(doc(rev, "config", "announce"), ann()));
+await no("cok uzun duyuru", setDoc(doc(adm, "config", "announce"), ann({ text: "x".repeat(301) })));
+await no("duyuruda fazladan alan", setDoc(doc(adm, "config", "announce"), ann({ link: "x" })));
+await no("duyuru zamani sahte olamaz", setDoc(doc(adm, "config", "announce"), ann({ at: new Date(0) })));
+await ok("yonetici duyuruyu kaldirir", setDoc(doc(adm, "config", "announce"), ann({ text: "", active: false })));
+
 console.log("Oyun kapali");
 await setDoc(doc(adm, "config", "settings"), { eventName: "GGJ", gameOpen: false, openAt: 0, closeAt: 0 });
 await no("kapaliyken yukleme", submit(bob, "bob", "g01"));

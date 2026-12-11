@@ -7,6 +7,7 @@ import {
 } from "firebase/auth";
 import { ref as sref, uploadBytesResumable, deleteObject, getDownloadURL } from "firebase/storage";
 import { DEFAULT_SETTINGS } from "./settings";
+import { isProfane, hasLinkOrContact, BAD_WORD_MSG, BAD_LINK_MSG } from "./moderation";
 import { auth, db, storage, googleProvider, isOwnerUser, isPanelUser, normUsername, ADMIN_USERNAME, PANEL_EMAIL, VIDEO_UPLOAD, VIDEO_MAX_MB } from "./firebase";
 import { cleanUrl, cleanInstagram, towerProgress } from "./logic";
 import { kindOf } from "./tasks";
@@ -19,6 +20,12 @@ export const cleanName = (v) => String(v || "").replace(/\s+/g, " ").trim().slic
 export const cleanTeam = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 60);
 export const cleanPart = (v) => cleanName(v).slice(0, 40); // ad ya da soyad
 export const cleanNick = (v) => cleanName(v).slice(0, 24);  // kulede gorunen takma ad
+
+// Uygunsuz ifade ya da baglanti/iletisim bilgisi varsa hata verir
+export function assertClean(label, text, { links = true } = {}) {
+  if (isProfane(text)) throw new GameError(`${label}: ${BAD_WORD_MSG}`);
+  if (links && hasLinkOrContact(text)) throw new GameError(`${label}: ${BAD_LINK_MSG}`);
+}
 
 // Oyuncu profili tam mi? (ad, soyad, takma ad, ekip zorunlu; kurallarla ayni sinirlar)
 export function profileMissing(p) {
@@ -37,6 +44,7 @@ function personFrom(extra) {
   const p = { firstName: cleanPart(extra?.firstName), lastName: cleanPart(extra?.lastName), nick: cleanNick(extra?.nick), team: cleanTeam(extra?.team) };
   const miss = profileMissing(p);
   if (miss.length) throw new GameError(`Lütfen doldur: ${miss.join(", ")}.`);
+  assertClean("Ad", p.firstName); assertClean("Soyad", p.lastName); assertClean("Takma ad", p.nick); assertClean("Ekip", p.team);
   return { ...p, name: cleanName(`${p.firstName} ${p.lastName}`) };
 }
 
@@ -122,8 +130,17 @@ export async function getRole(user) {
 export async function saveInstagram(uid, raw) {
   const instagram = cleanInstagram(raw);
   if (!instagram) throw new GameError("Instagram kullanıcı adını yaz.");
+  assertClean("Instagram adı", instagram, { links: false });
   await updateDoc(doc(db, "users", uid), { instagram });
   return instagram;
+}
+
+// Fotografin SHA-256 parmak izi (ilk 32 hane). Ayni dosya baska gonderide de varsa gorevli uyarilir.
+async function photoHash(bytes) {
+  try {
+    const d = await crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(d)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch { return ""; }
 }
 
 export const videoPath = (uid, sq) => `users/${uid}/videos/${sq}`;
@@ -137,6 +154,7 @@ export async function submitTask({ uid, square, photo, video, videoThumbBytes, v
   if (!open) throw new GameError("Oyun şu an kapalı.");
   const kind = kindOf(square);
   const url = cleanUrl(videoUrl);
+  assertClean("Not", note, { links: false });
   if (url === null) throw new GameError("Video bağlantısı http(s):// ile başlamalı.");
   if (square.story && !storyShared) throw new GameError("Bu SARI görevde story paylaşımını onaylaman gerekiyor.");
 
@@ -154,6 +172,8 @@ export async function submitTask({ uid, square, photo, video, videoThumbBytes, v
     if (!photo) throw new GameError("Bu görev fotoğraf istiyor, önce bir fotoğraf ekle.");
     claim.media = "photo";
     thumbBytes = photo.thumb;
+    const h = await photoHash(photo.full);
+    if (h) claim.hash = h;
   } else if (kind === "video") {
     if (video) {
       if (!VIDEO_UPLOAD) throw new GameError("Video yükleme kapalı, bağlantı ekle.");
@@ -412,6 +432,41 @@ export async function saveTowerProfile(uid, { name, team, avatar }) {
   }
   // mergeFields: avatar haritasi eskisiyle birlestirilmez, tamamen degistirilir (eski alanlar kalmasin)
   await setDoc(doc(db, "board", uid), data, { mergeFields: Object.keys(data) });
+}
+
+// Gorevli: oyuncuyu engelle (gorev gonderemez, kuleden gizlenir) ya da engeli kaldir
+export async function setBlocked(uid, on, note = "") {
+  const me = auth.currentUser;
+  const batch = writeBatch(db);
+  if (on) {
+    batch.set(doc(db, "blocked", uid), {
+      at: serverTimestamp(), by: me.uid,
+      byName: String(panelName() || me.displayName || me.email || "Görevli").slice(0, 80),
+      note: String(note || "").trim().slice(0, 120),
+    });
+  } else {
+    batch.delete(doc(db, "blocked", uid));
+  }
+  if ((await getDoc(doc(db, "board", uid))).exists()) batch.update(doc(db, "board", uid), { hidden: !!on });
+  await batch.commit();
+}
+
+// Duyuru (yalnizca yoneticiler): tum acik cihazlarda pencere olarak gorunur
+export async function postAnnouncement(text) {
+  const me = auth.currentUser;
+  const t = String(text || "").trim().slice(0, 300);
+  if (!t) throw new GameError("Duyuru metnini yaz.");
+  await setDoc(doc(db, "config", "announce"), {
+    text: t, active: true, at: serverTimestamp(),
+    byName: String(panelName() || me.displayName || me.email || "Yönetim").slice(0, 80),
+  });
+}
+export async function clearAnnouncement() {
+  const me = auth.currentUser;
+  await setDoc(doc(db, "config", "announce"), {
+    text: "", active: false, at: serverTimestamp(),
+    byName: String(panelName() || me.displayName || me.email || "Yönetim").slice(0, 80),
+  });
 }
 
 // Rol atama (yalnizca yoneticiler)

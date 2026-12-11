@@ -68,6 +68,8 @@ yayındaki sitede doğru adres çıkar.
 | Metin | not 280 karakter, ad 80, ekip 60, görevli notu 200 (kurallarla zorunlu) | birkaç MB |
 | Firestore okuma | Spark: 50k/gün | canlı kule + panel ile günde ~100–200k |
 
+> **Karar (etkinlik planı):** ücretsiz Spark planında kalınıyor. Bu durumda video dosyası yüklenmez (`VITE_VIDEO_UPLOAD=false`), fotoğraflar Firestore'da durur. Asıl risk **günlük okuma kotası** (50 bin): aşılırsa Firestore o gün yeni okuma/yazmayı reddeder ve site etkinlik ortasında durabilir. Etkinlikten önce gerçek projede prova ve yük testi (`scripts/simulate-70.mjs`) şart; kota yetmezse Blaze + bütçe uyarısı ya da okuma azaltma gerekir.
+
 Öneri: **Blaze** planına geçip düşük bir **bütçe uyarısı** koyun (ör. 5 $). Bu boyutta fatura genelde 0–2 $ arasıdır; Spark'ta okuma kotası etkinlik gününde dolabilir. Firestore çevrimdışı önbellek açıktır; yeniden açılan sayfalar her şeyi baştan okumaz.
 
 Emülatörde 70 kişilik yük denemesi: `node scripts/simulate-70.mjs` (silmek için `--sil`).
@@ -76,6 +78,15 @@ Emülatörde 70 kişilik yük denemesi: `node scripts/simulate-70.mjs` (silmek i
 
 - **Ödül:** oyuncu ilk bingosunu yapınca kartının en üstünde "🏆 BİNGO! Ödülünü almak için organizasyon masasına gel" kartı ve **4 haneli kod** çıkar (I, O, 0, 1 gibi karışan karakterler yok). Görevli Kazananlar sekmesindeki ödül masasında kodu yazıp ödülü verir; kayıt `prizes/{uid}` belgesine düşer. Kurallar ödülü yalnızca görevlinin, yalnızca en az bir bingosu olan oyuncuya vermesine izin verir. Ödül sayısı ayarlıysa ilk N bingo dışındakiler "Bingo yaptın, ödüller ilk N kişiye" görür.
 - **Ekipler:** yönetim ekip listesi girerse giriş ekranında ve tanıtımda ekip **listeden seçilir** (yazım farkıyla bölünme olmaz). Ekip zorunludur. Ekip doluysa (varsayılan 5) form hata verir ve oyuncu başka bir ekip seçer; sonradan kartındaki avatarına dokunarak ekibini değiştirebilir (listede doluluk "4/5" diye görünür). Aynı saniyede iki kişi son yere yazılırsa sınır 1 kişi aşılabilir; 
+- **Sürpriz ödül:** sitede ödülün ne olduğu yazmaz, her yerde "sürpriz ödül" denir (Steam anahtarı, sponsor ekipmanı vb. masada açıklanır). Kod, ödül masası ve kalan ödül sayacı aynen çalışır.
+- **Uygunsuz içerik ve hile önlemleri (katmanlı):**
+  1. **Yazı filtresi** (`src/moderation.js`): ad, soyad, takma ad, ekip, görev notu ve Instagram adında küfür / nefret ifadesi ile bağlantı, e-posta, telefon engellenir ("s1kt1r", harf aralığı gibi kaçamaklar da yakalanır; "Amina", "Sıkıntı" gibi masum sözcükler engellenmez, birim testi denetler). **Sınırı:** kelime listesi istemcide çalışır ve kapsamlı değildir; amaç kaza ve kolay kötüye kullanımı önlemektir. Kuralları atlayıp doğrudan Firebase'e yazmaya çalışan kişiye karşı sunucu tarafı kelime denetimi yoktur; bu yüzden aşağıdaki görevli araçları vardır.
+  2. **Kimlik zorunlu:** yalnızca doğrulanmış Google hesabı oyuncu olabilir; ad, soyad, takma ad ve ekip boş olamaz (sunucu kuralı da zorunlu kılar).
+  3. **Görevli araçları:** incelemede hazır ret sebepleri (uygunsuz içerik, aynı fotoğraf, görevle ilgisiz, bulanık, story yok, yanımda tekrar yap); **aynı fotoğraf** başka görevde ya da başka oyuncuda yüklenmişse inceleme penceresinde ⚠️ uyarısı (fotoğrafın SHA-256 parmak izi `hash` alanında saklanır; yalnızca birebir aynı dosyayı yakalar, kırpılmış ya da yeniden çekilmiş fotoğrafı yakalamaz); **🚫 Oyuncuyu engelle**: oyuncu yeni görev gönderemez (sunucu kuralı), kuleden gizlenir, kazananlar listesi ve ödül masasına girmez, ekranında açıklama çıkar; engel tek tıkla kaldırılır (Oyuncular sekmesi ya da inceleme penceresi).
+  4. **Kanıt gerekli:** fotoğraf/video isteyen görev kanıt olmadan, SARI görev story onayı ve Instagram adı olmadan gönderilemez; görevler görevlilerce onaylanır.
+- **📢 Duyuru:** Ayarlar sekmesinde yazılan mesaj (en çok 300 karakter), siteyi açık tutan tüm telefon ve bilgisayarlarda pop-up olarak çıkar (cihaz kısa titrer); her duyuru bir cihazda bir kez gösterilir, sonradan girenler de görür. "Yayındaki duyuruyu kaldır" ile geri çekilir. Yalnızca yöneticiler (görevliler değil) gönderebilir.
+- **Video sınırı görünürlüğü:** video yükleme açıkken görev penceresinde "en fazla 30 saniye ve 50 MB" her zaman yazar (yüklemeden önce), panelde İnceleme üstünde ve Ayarlar'da da görünür. Yükleme kapalıyken panel bunu da yazar.
+- **Saklama süresi: 60 gün.** Aydınlatma metni ve temizlik düğmesi uyarısı 60 gün der; etkinlikten sonra en geç 60 gün içinde **🧹 temizlik** çalıştırılmalıdır.
 - **KVKK:** kart açılmadan önce **aydınlatma metni** onayı istenir (onay zamanı profilde `consentAt` olarak saklanır). Metin `src/components/ui.jsx` içindeki `PrivacyText`; kurumunuzun hukuki metniyle değiştirin. Metin, dosyaların etkinlikten sonra **30 gün içinde silineceğini** söylüyor: Ayarlar sekmesindeki temizlik düğmesini unutmayın.
 
 ## Roller
@@ -187,17 +198,17 @@ hesabı silip aynı e-postayla yeniden ekleyin.
 
 ### Etkinlikten önce kontrol listesi
 
-- [ ] Blaze planı + **bütçe uyarısı** (Google Cloud → Billing → Budgets, örn. 5 $)
+- [ ] **Ücretsiz (Spark) planda kalınacaksa:** `.env` içinde `VITE_VIDEO_UPLOAD=false` (Storage için Blaze gerekir; video dosyası yüklenmez, oyuncu bağlantı ekler ya da görevli yerinde kontrol eder). Blaze'e geçilecekse **bütçe uyarısı** (Google Cloud → Billing → Budgets, örn. 5 $)
 - [ ] `npm run test:unit` ve `npm run test:rules` geçiyor, `npm run deploy` hatasız
 - [ ] Yönetim hesabı açıldı, şifre yalnızca ekipte; panelden girilebiliyor
 - [ ] Görevler yüklendi; **Ayarlar**: etkinlik adı, başlangıç/bitiş saati, **ödül sayısı**, **ekip listesi**, ekip sınırı
 - [ ] KVKK metni (`PrivacyText`) kurumun metniyle karşılaştırıldı
 - [ ] QR yazdırıldı ve gerçek alan adını açıyor
 - [ ] En az 3 gerçek telefonla deneme: iPhone Safari, Android Chrome, **Instagram içinden** açılan link
-      (giriş, tanıtım, fotoğraf yükleme, 30 sn video, onay, kulede kat çıkma, ödül kodu)
+      (giriş, tanıtım, fotoğraf yükleme, 30 sn video (ya da bağlantı), onay, kulede kat çıkma, ödül kodu, duyuru pop-up'ı)
 - [ ] Görevliler kuyruğu ve O / R / → kısayollarını biliyor; ödül masası kodla çalışıyor
 - [ ] Sahnedeki ekran için Kule sekmesi → **Tam ekran**
-- [ ] Etkinlikten sonra: CSV al, 30 gün içinde **🧹 temizlik** düğmesi
+- [ ] Etkinlikten sonra: CSV al, 60 gün içinde **🧹 temizlik** düğmesi
 
 ## Yerelde çalıştırma (emülatör)
 
@@ -220,8 +231,8 @@ Konsoldan: `__test.signIn("admin@example.com", "Admin")`, yönlendirmeli akış�
 ## Testler
 
 ```bash
-npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (21 test)
-npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (182 test)
+npm run test:unit    # oyun mantığı: hatlar, ret/onay, sıralama, CSV, kule, onay önceliği (22 test)
+npm run test:rules   # Firestore + Storage kuralları, ayrı portlarda kendi emülatöründe (208 test)
 ```
 `npm run test:rules` kendi emülatörünü ayrı portlarda açar (`firebase.test.json`: 8180 / 9299); geliştirme emülatörü
 (`npm run emulators`) açıkken de çalışır ve onun verisine dokunmaz.

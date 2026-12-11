@@ -4,9 +4,9 @@ import { compressPhoto, videoThumb, videoDuration } from "../image";
 import { cleanInstagram } from "../logic";
 import { KIND_LABEL, kindOf } from "../tasks";
 import { VIDEO_UPLOAD, VIDEO_MAX_MB, VIDEO_MAX_SEC } from "../firebase";
-import { Modal, Evidence, StatusTag, CutButton, msOf, fmtTime, askConfirm, MissingNote } from "./ui";
+import { Modal, Evidence, StatusTag, CutButton, msOf, fmtTime, askConfirm, MissingNote, fmtDuration } from "./ui";
 
-export default function TaskModal({ square, index, claim, user, profile, setProfile, settings, open, onClose, onDone }) {
+export default function TaskModal({ square, index, claim, user, profile, setProfile, settings, open, blocked = false, onClose, onDone }) {
   const kind = kindOf(square);
   const wantsPhoto = kind === "photo" || kind === "shot";
   const wantsVideo = kind === "video";
@@ -41,7 +41,7 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
     if (f.size > VIDEO_MAX_MB * 1024 * 1024) { setErr(`Video ${Math.round(f.size / 1048576)} MB; en fazla ${VIDEO_MAX_MB} MB olabilir. Daha kısa çek ya da kırp.`); return; }
     setPrep(true);
     const sec = await videoDuration(f);
-    if (sec > VIDEO_MAX_SEC + 1) { setPrep(false); setErr(`Video ${Math.round(sec)} saniye; en fazla ${VIDEO_MAX_SEC} saniye olabilir. Telefonda kırpıp tekrar seç.`); return; }
+    if (sec > VIDEO_MAX_SEC + 1) { setPrep(false); setErr(`Video ${Math.round(sec)} saniye; en fazla ${fmtDuration(VIDEO_MAX_SEC)} olabilir. Telefonda kırpıp tekrar seç.`); return; }
     const thumb = await videoThumb(f);
     setVideo({ file: f, preview: URL.createObjectURL(f), thumb });
     setPrep(false);
@@ -136,13 +136,17 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
     <Modal onClose={onClose}>
       <form onSubmit={submit}>
         {head}
-        {!open ? <p className="closed">Oyun şu an kapalı, görev gönderilemez.</p> : (
+        {!open ? <p className="closed">{blocked ? "Hesabın askıya alındığı için görev gönderemezsin. Bir yanlışlık olduğunu düşünüyorsan organizasyon masasına başvur." : "Oyun şu an kapalı, görev gönderilemez."}</p> : (
           <>
             {kind === "none" && (
               <div className="no-proof">✋ Bu görev için <b>fotoğraf ya da video gerekmiyor</b>. Görevi yap, “Yaptım” de;
                 görevli yanına gelip ya da gördüğüyle kontrol edip onaylayacak.</div>
             )}
 
+            {videoFileMode && (
+              <p className="limit-note">🎬 Video en fazla <b>{fmtDuration(VIDEO_MAX_SEC)}</b> ve <b>{VIDEO_MAX_MB} MB</b> olabilir.
+                Daha uzunsa telefonunda kırpıp tekrar seç.</p>
+            )}
             {(wantsPhoto || videoFileMode) && (
               <>
                 <input ref={fileRef} type="file" accept={wantsVideo ? "video/*" : "image/*"} hidden onChange={pick} />
@@ -150,7 +154,7 @@ export default function TaskModal({ square, index, claim, user, profile, setProf
                   {photo ? <img src={photo.preview} alt="Seçilen fotoğraf" />
                     : video ? <video src={video.preview} muted playsInline controls onClick={(e) => e.preventDefault()} />
                       : <span>{prep ? "Hazırlanıyor…" : wantsVideo
-                        ? <>🎬 <b>Video ekle</b><small>Kamerayla çek ya da galeriden seç · en fazla {VIDEO_MAX_SEC} sn / {VIDEO_MAX_MB} MB</small></>
+                        ? <>🎬 <b>Video ekle</b><small>Kamerayla çek ya da galeriden seç · en fazla {fmtDuration(VIDEO_MAX_SEC)} / {VIDEO_MAX_MB} MB</small></>
                         : <>📷 <b>{kind === "shot" ? "Ekran görüntüsü ekle" : "Fotoğraf ekle"}</b><small>Kamerayla çek ya da galeriden seç</small></>}</span>}
                 </button>
                 {(photo || video) && <button type="button" className="link small" disabled={busy} onClick={() => fileRef.current?.click()}>{wantsVideo ? "Videoyu değiştir" : "Fotoğrafı değiştir"}</button>}
