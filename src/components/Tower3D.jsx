@@ -242,9 +242,17 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
     const flag = new THREE.Mesh(geo(new THREE.PlaneGeometry(1.3, 0.8)), mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.4, side: THREE.DoubleSide }));
     flag.position.set(0.65, towerTop + 2.2, 0); tower.add(flag);
     const crown = textSprite("👑", { size: 1.4, bold: false }); crown.position.y = towerTop + 3.6; tower.add(crown);
-    const groundMat = mat(0xe3edff, { roughness: 1, metalness: 0 });
-    const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(R * 7, 64)), groundMat);
+    // Zemin: gokyuzunden net ayrilan yuvarlak bir ada (ust yuzey, yan duvar, parlayan kenar halkasi); sisten etkilenmez
+    const RG = R * 3.3;
+    const groundMat = mat(0x8fd49a, { roughness: 1, metalness: 0, fog: false });
+    const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(RG, 72)), groundMat);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; scene.add(ground);
+    const rimMat = mat(0x4f9a6b, { roughness: 0.9, fog: false });
+    const rimWall = new THREE.Mesh(geo(new THREE.CylinderGeometry(RG, RG * 0.93, 1.4, 72, 1, true)), rimMat);
+    rimWall.position.y = -1.0; scene.add(rimWall);
+    const rimGlowMat = mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.6, fog: false });
+    const rimGlow = new THREE.Mesh(geo(new THREE.TorusGeometry(RG, 0.09, 8, 96)), rimGlowMat);
+    rimGlow.rotation.x = Math.PI / 2; rimGlow.position.y = -0.3; scene.add(rimGlow);
 
     // Gece: yildizlar (yildiz kubbesi) ve tema degistirici
     const starPos = [];
@@ -261,8 +269,8 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
     const stars = new THREE.Points(starGeo, starMat); stars.visible = false; scene.add(stars);
     let isNight = false;
     const SKY = {
-      day:   { fog: 0xd3e4ff, hemiSky: 0xffffff, hemiGround: 0xa9bdf0, hemi: 1.7, sun: 0xfff0d6, sunI: 2.1, mountain: 0x6f86d8, mEm: 0x2b3f8f, mEmI: 0.25, road: 0xf5f7ff, plateau: 0xfff0d2, ground: 0xe3edff, bar: 0x3d5bb8, cloud: 0xffffff, cloudO: 0.85, shadow: 0x1d2d66, shadowO: 0.28 },
-      night: { fog: 0x0a1330, hemiSky: 0x7f93e0, hemiGround: 0x141b46, hemi: 0.95, sun: 0xa9bcff, sunI: 0.7, mountain: 0x2a3a82, mEm: 0x16215a, mEmI: 0.35, road: 0x2b3a7c, plateau: 0x3a3470, ground: 0x0b1433, bar: 0x9ab5ff, cloud: 0x7f8fd0, cloudO: 0.22, shadow: 0x000000, shadowO: 0.4 },
+      day:   { fog: 0xd3e4ff, hemiSky: 0xffffff, hemiGround: 0xa9bdf0, hemi: 1.7, sun: 0xfff0d6, sunI: 2.1, mountain: 0x6f86d8, mEm: 0x2b3f8f, mEmI: 0.25, road: 0xf5f7ff, plateau: 0xfff0d2, ground: 0x8fd49a, gEm: 0x000000, rim: 0x4f9a6b, rimGlow: 0xffffff, rimGlowI: 0.5, bar: 0x3d5bb8, cloud: 0xffffff, cloudO: 0.85, shadow: 0x1d2d66, shadowO: 0.28 },
+      night: { fog: 0x0a1330, hemiSky: 0x7f93e0, hemiGround: 0x141b46, hemi: 0.95, sun: 0xa9bcff, sunI: 0.7, mountain: 0x2a3a82, mEm: 0x16215a, mEmI: 0.35, road: 0x2b3a7c, plateau: 0x3a3470, ground: 0x2a6f95, gEm: 0x1a4d70, rim: 0x1e5372, rimGlow: 0x6fe0ff, rimGlowI: 1.3, bar: 0x9ab5ff, cloud: 0x7f8fd0, cloudO: 0.22, shadow: 0x000000, shadowO: 0.4 },
     };
     const applyTheme = (night) => {
       isNight = night;
@@ -271,7 +279,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, night = 
       hemi.color.setHex(t.hemiSky); hemi.groundColor.setHex(t.hemiGround); hemi.intensity = t.hemi;
       sun.color.setHex(t.sun); sun.intensity = t.sunI;
       mountainMat.color.setHex(t.mountain); mountainMat.emissive.setHex(t.mEm); mountainMat.emissiveIntensity = t.mEmI;
-      roadMat.color.setHex(t.road); plateauMat.color.setHex(t.plateau); groundMat.color.setHex(t.ground);
+      roadMat.color.setHex(t.road); plateauMat.color.setHex(t.plateau); groundMat.color.setHex(t.ground); groundMat.emissive.setHex(t.gEm); rimMat.color.setHex(t.rim); rimGlowMat.color.setHex(t.rimGlow); rimGlowMat.emissive.setHex(t.rimGlow); rimGlowMat.emissiveIntensity = t.rimGlowI;
       barMats.forEach((m) => { m.color.setHex(t.bar); m.emissive.setHex(t.bar); });
       cloudMat.color.setHex(t.cloud); cloudMat.opacity = t.cloudO;
       shadowMat.color.setHex(t.shadow); shadowMat.opacity = t.shadowO;
