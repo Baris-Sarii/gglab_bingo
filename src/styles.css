@@ -754,3 +754,18 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;font-family:var(--displa
   .grid:not(.small) .cell .ttl{font-size:.64rem}
   .grid:not(.small) .cell .ico{font-size:1.45rem}
 }
+
+/* ---------- Gece modu (kule sahnesi): 48 saatlik jam gecelerinde projeksiyonda gozu almasin ---------- */
+.night-sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:var(--display);letter-spacing:.06em;font-size:.82rem;color:var(--muted);min-height:36px;user-select:none}
+.night-sw input{position:absolute;opacity:0;width:1px;height:1px}
+.night-sw i{position:relative;width:42px;height:24px;border-radius:12px;background:rgba(255,255,255,.14);border:1px solid var(--hud-line);transition:background .25s}
+.night-sw i::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#ffd36b;transition:transform .25s,background .25s;box-shadow:0 0 8px rgba(255,211,107,.6)}
+.night-sw input:checked + i{background:#27357a}
+.night-sw input:checked + i::after{transform:translateX(18px);background:#dfe8ff;box-shadow:inset -5px -2px 0 0 #8aa0e6,0 0 8px rgba(200,215,255,.5)}
+.night-sw input:focus-visible + i{outline:2px solid var(--accent-2);outline-offset:2px}
+.tower3d.night{background:radial-gradient(ellipse 50% 35% at 80% 14%,rgba(190,205,255,.18),rgba(190,205,255,0) 70%),linear-gradient(180deg,#050a1f 0%,#0b1538 55%,#16235a 100%)}
+.tower3d.night .t3-hint{color:#aab8f0;text-shadow:none}
+/* yarim ay */
+.tower3d.night::after{content:"";position:absolute;top:9%;right:14%;width:46px;height:46px;border-radius:50%;pointer-events:none;box-shadow:inset -14px -4px 0 0 #e9efff,0 0 24px 4px rgba(190,205,255,.22);transform:rotate(-20deg);opacity:.95}
+.tower-page.stage.night{background:linear-gradient(180deg,#050a1f,#0b1538 60%,#16235a)}
+@media (max-width:520px){.tower-tools{flex-wrap:wrap;gap:8px 12px}}

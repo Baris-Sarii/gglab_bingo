@@ -146,8 +146,9 @@ function slotsTop(count) {
   return out;
 }
 
-export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }) {
+export default function Tower3D({ byFloor, floors, meUid, auto = false, night = false, onFail }) {
   const host = useRef(null);
+  const initialNight = useRef(night);
   const api = useRef(null);
   const [tip, setTip] = useState(null);
   const tipRef = useRef(null);
@@ -184,7 +185,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     controls.autoRotate = true;
     controls.autoRotateSpeed = auto ? 0.9 : 0.5;
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xa9bdf0, 1.7));
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xa9bdf0, 1.7); scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff0d6, 2.1); sun.position.set(6, 14, 8); scene.add(sun);
 
     // ---- Dag + sarmal yol: her kat bir tur, en ustte zirve platosu ----
@@ -192,7 +193,8 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     const mat = (c, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0.1, ...extra }); disposables.push(m); return m; };
     const geo = (g) => { disposables.push(g); return g; };
     const tower = new THREE.Group(); scene.add(tower);
-    const mountain = new THREE.Mesh(geo(new THREE.CylinderGeometry(CR1, CR0, towerTop, 56, 1)), mat(0x6f86d8, { emissive: 0x2b3f8f, emissiveIntensity: 0.25, roughness: 0.9 }));
+    const mountainMat = mat(0x6f86d8, { emissive: 0x2b3f8f, emissiveIntensity: 0.25, roughness: 0.9 });
+    const mountain = new THREE.Mesh(geo(new THREE.CylinderGeometry(CR1, CR0, towerTop, 56, 1)), mountainMat);
     mountain.position.y = towerTop / 2; tower.add(mountain);
     // sarmal yol (ust yuzey, alt yuzey, dis duvar)
     const N = floors * 72;
@@ -210,7 +212,8 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     }
     const rg = geo(new THREE.BufferGeometry());
     rg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
-    const road = new THREE.Mesh(rg, mat(0xf5f7ff, { side: THREE.DoubleSide, roughness: 0.85 })); tower.add(road);
+    const roadMat = mat(0xf5f7ff, { side: THREE.DoubleSide, roughness: 0.85 });
+    const road = new THREE.Mesh(rg, roadMat); tower.add(road);
     // yolun iki kenarinda parlayan seritler
     const edgeMat = mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.7 });
     for (const side of [0, 1]) {
@@ -219,15 +222,18 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       tower.add(new THREE.Mesh(geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), N * 2, 0.045, 6, false)), edgeMat));
     }
     // kat gecis cizgileri (her turun basinda yolu enine kesen parlak serit)
+    const barMats = [];
     for (let n = 0; n <= floors; n++) {
       const y = n * FLOOR_H, r0 = n === floors ? 0.2 : coneR(y, towerTop);
-      const bar = new THREE.Mesh(geo(new THREE.BoxGeometry(n === floors ? 2 * (r0 + W) : W, 0.05, 0.12)),
-        mat(n === floors ? 0xffc94d : 0x3d5bb8, { emissive: n === floors ? 0xffc94d : 0x3d5bb8, emissiveIntensity: 0.35, transparent: true, opacity: 0.9 }));
+      const bm = mat(n === floors ? 0xffc94d : 0x3d5bb8, { emissive: n === floors ? 0xffc94d : 0x3d5bb8, emissiveIntensity: 0.35, transparent: true, opacity: 0.9 });
+      if (n < floors) barMats.push(bm);
+      const bar = new THREE.Mesh(geo(new THREE.BoxGeometry(n === floors ? 2 * (r0 + W) : W, 0.05, 0.12)), bm);
       if (n < floors) bar.position.set(r0 + W / 2, y + 0.04, 0); else bar.position.set(0, y + 0.06, 0);
       tower.add(bar);
     }
     // zirve platosu
-    const plateau = new THREE.Mesh(geo(new THREE.CylinderGeometry(coneR(towerTop, towerTop) + W, coneR(towerTop, towerTop) + W + 0.1, 0.3, 48)), mat(0xfff0d2));
+    const plateauMat = mat(0xfff0d2);
+    const plateau = new THREE.Mesh(geo(new THREE.CylinderGeometry(coneR(towerTop, towerTop) + W, coneR(towerTop, towerTop) + W + 0.1, 0.3, 48)), plateauMat);
     plateau.position.y = towerTop - 0.15; tower.add(plateau);
     const crownEdge = new THREE.Mesh(geo(new THREE.TorusGeometry(coneR(towerTop, towerTop) + W, 0.06, 8, 64)), mat(0xffc94d, { emissive: 0xffc94d, emissiveIntensity: 1.2 }));
     crownEdge.rotation.x = Math.PI / 2; crownEdge.position.y = towerTop; tower.add(crownEdge);
@@ -236,8 +242,42 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     const flag = new THREE.Mesh(geo(new THREE.PlaneGeometry(1.3, 0.8)), mat(0xf47c20, { emissive: 0xf47c20, emissiveIntensity: 0.4, side: THREE.DoubleSide }));
     flag.position.set(0.65, towerTop + 2.2, 0); tower.add(flag);
     const crown = textSprite("👑", { size: 1.4, bold: false }); crown.position.y = towerTop + 3.6; tower.add(crown);
-    const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(R * 7, 64)), mat(0xe3edff, { roughness: 1, metalness: 0 }));
+    const groundMat = mat(0xe3edff, { roughness: 1, metalness: 0 });
+    const ground = new THREE.Mesh(geo(new THREE.CircleGeometry(R * 7, 64)), groundMat);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; scene.add(ground);
+
+    // Gece: yildizlar (yildiz kubbesi) ve tema degistirici
+    const starPos = [];
+    for (let i = 0; i < 700; i++) {
+      const u = Math.random(), v = Math.random();
+      const th = u * Math.PI * 2, ph = Math.acos(0.12 + v * 0.88); // yalnizca ufkun ustu
+      const rr = 90;
+      starPos.push(rr * Math.sin(ph) * Math.cos(th), rr * Math.cos(ph) + 2, rr * Math.sin(ph) * Math.sin(th));
+    }
+    const starGeo = geo(new THREE.BufferGeometry());
+    starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.6, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
+    disposables.push(starMat);
+    const stars = new THREE.Points(starGeo, starMat); stars.visible = false; scene.add(stars);
+    let isNight = false;
+    const SKY = {
+      day:   { fog: 0xd3e4ff, hemiSky: 0xffffff, hemiGround: 0xa9bdf0, hemi: 1.7, sun: 0xfff0d6, sunI: 2.1, mountain: 0x6f86d8, mEm: 0x2b3f8f, mEmI: 0.25, road: 0xf5f7ff, plateau: 0xfff0d2, ground: 0xe3edff, bar: 0x3d5bb8, cloud: 0xffffff, cloudO: 0.85, shadow: 0x1d2d66, shadowO: 0.28 },
+      night: { fog: 0x0a1330, hemiSky: 0x7f93e0, hemiGround: 0x141b46, hemi: 0.95, sun: 0xa9bcff, sunI: 0.7, mountain: 0x2a3a82, mEm: 0x16215a, mEmI: 0.35, road: 0x2b3a7c, plateau: 0x3a3470, ground: 0x0b1433, bar: 0x9ab5ff, cloud: 0x7f8fd0, cloudO: 0.22, shadow: 0x000000, shadowO: 0.4 },
+    };
+    const applyTheme = (night) => {
+      isNight = night;
+      const t = night ? SKY.night : SKY.day;
+      scene.fog.color.setHex(t.fog);
+      hemi.color.setHex(t.hemiSky); hemi.groundColor.setHex(t.hemiGround); hemi.intensity = t.hemi;
+      sun.color.setHex(t.sun); sun.intensity = t.sunI;
+      mountainMat.color.setHex(t.mountain); mountainMat.emissive.setHex(t.mEm); mountainMat.emissiveIntensity = t.mEmI;
+      roadMat.color.setHex(t.road); plateauMat.color.setHex(t.plateau); groundMat.color.setHex(t.ground);
+      barMats.forEach((m) => { m.color.setHex(t.bar); m.emissive.setHex(t.bar); });
+      cloudMat.color.setHex(t.cloud); cloudMat.opacity = t.cloudO;
+      shadowMat.color.setHex(t.shadow); shadowMat.opacity = t.shadowO;
+      stars.visible = night;
+      renderer.setClearColor(0x000000, 0);
+    };
 
     // Yumusak bulutlar: kuleyi yavasca cevreler
     const cloudCv = document.createElement('canvas'); cloudCv.width = 256; cloudCv.height = 128;
@@ -249,9 +289,9 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     const cloudTex = new THREE.CanvasTexture(cloudCv); cloudTex.colorSpace = THREE.SRGBColorSpace;
     const cloudMat = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
     const clouds = new THREE.Group(); scene.add(clouds);
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 8; i++) {
       const sp = new THREE.Sprite(cloudMat);
-      const a = (i / 9) * Math.PI * 2 + (i % 3) * 0.4, rr = 13 + (i * 7) % 9;
+      const a = (i / 8) * Math.PI * 2 + (i % 3) * 0.4, rr = 13 + (i * 7) % 9;
       sp.position.set(Math.cos(a) * rr, 2 + ((i * 5) % 7) * 1.7 + towerTop * 0.15, Math.sin(a) * rr);
       const k = 6 + (i % 4) * 1.6; sp.scale.set(k * 2, k, 1); sp.renderOrder = -1;
       clouds.add(sp);
@@ -452,6 +492,7 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
       }
       controls.update();
       clouds.rotation.y += dt * 0.025;
+      if (isNight) starMat.opacity = 0.75 + Math.sin(t * 1.3) * 0.2;
       for (const o of people.values()) {
         const sp = o.sprite.position;
         sp.x += (o.target.x - sp.x) * 0.06; sp.z += (o.target.z - sp.z) * 0.06;
@@ -482,7 +523,8 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
     };
     loop();
 
-    api.current = { update, findMe, goHome, controls };
+    applyTheme(initialNight.current);
+    api.current = { update, findMe, goHome, controls, setNight: applyTheme };
     if (import.meta.env.DEV) el.__t3 = { camera, controls, home, people }; // yerel testler icin
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); controls.dispose();
@@ -501,9 +543,10 @@ export default function Tower3D({ byFloor, floors, meUid, auto = false, onFail }
 
   useEffect(() => { api.current?.update(byFloor, meUid); }, [byFloor, meUid]);
   useEffect(() => { if (api.current) api.current.controls.autoRotateSpeed = auto ? 0.9 : 0.5; }, [auto]);
+  useEffect(() => { initialNight.current = night; api.current?.setNight(night); }, [night]);
 
   return (
-    <div className="tower3d" ref={host}>
+    <div className={`tower3d ${night ? "night" : ""}`} ref={host}>
       <div className="t3-btns">
         <button type="button" onClick={() => api.current?.goHome()} title="Bütün kuleyi ortala (ya da kuleye çift dokun)">⟲ Ortala</button>
         {meUid && <button type="button" onClick={() => api.current?.findMe(meUid)}>📍 Beni bul</button>}

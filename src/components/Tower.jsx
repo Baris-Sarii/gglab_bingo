@@ -7,6 +7,7 @@ import { Avatar } from "./Avatar";
 // 3D kule ayri parca: yalnizca acilinca indirilir (2D kullanan telefonlar yavaslamasin)
 const Tower3D = lazy(() => import("./Tower3D"));
 const VIEW_KEY = "ggj-tower-view";
+const NIGHT_KEY = "ggj-tower-night";
 const canGL = () => {
   try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { return false; }
 };
@@ -106,6 +107,8 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
   const [gl] = useState(canGL);
   const [view, setViewRaw] = useState(() => { try { return localStorage.getItem(VIEW_KEY) || "2d"; } catch { return "2d"; } });
   const setView = (v) => { setViewRaw(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* */ } };
+  const [night, setNightRaw] = useState(() => { try { return localStorage.getItem(NIGHT_KEY) === "1"; } catch { return false; } });
+  const setNight = (v) => { setNightRaw(v); try { localStorage.setItem(NIGHT_KEY, v ? "1" : "0"); } catch { /* */ } };
   const [stage, setStage] = useState(false);
   const show3d = gl && (view === "3d" || stage);
   // Sahne modu: projeksiyon / buyuk TV icin tam ekran, 3D kule kendiliginden doner
@@ -127,7 +130,7 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
   if (!entries) return <div className="center pad"><div className="loader">KULE YÜKLENİYOR</div></div>;
 
   return (
-    <main className={`tower-page ${stage ? "stage" : ""} ${show3d ? "is3d" : ""}`} ref={wrap}>
+    <main className={`tower-page ${stage ? "stage" : ""} ${show3d ? "is3d" : ""} ${show3d && night ? "night" : ""}`} ref={wrap}>
       <div className="tower-head">
         <div>
           <p className="eyebrow">Canlı · {entries.length} oyuncu</p>
@@ -148,6 +151,12 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
               <button type="button" className={view === "3d" ? "on" : ""} aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
             </div>
           )}
+          {show3d && (
+            <label className="night-sw" title="Gece modu: projeksiyonda gözü yormaz">
+              <input type="checkbox" role="switch" checked={night} onChange={(e) => setNight(e.target.checked)} />
+              <i aria-hidden="true" /><span>{night ? "🌙 Gece" : "☀️ Gündüz"}</span>
+            </label>
+          )}
           <button type="button" className={`link small ${stage ? "stage-exit" : ""}`} onClick={toggleStage}>{stage ? "✕ Sahne modundan çık" : "📺 Sahne modu"}</button>
         </div>
       </div>
@@ -155,7 +164,7 @@ export default function Tower({ uid, settings, squareCount = 25, tower, prizes =
       <div className="tower-layout">
         {show3d ? (
           <Suspense fallback={<div className="tower3d loading"><div className="loader">3D KULE YÜKLENİYOR</div></div>}>
-            <Tower3D byFloor={byFloor} floors={floors} meUid={uid} auto={stage} onFail={() => setView("2d")} />
+            <Tower3D byFloor={byFloor} floors={floors} meUid={uid} auto={stage} night={night} onFail={() => setView("2d")} />
           </Suspense>
         ) : (
           <section className="tower" aria-label="Kule">
