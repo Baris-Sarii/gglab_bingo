@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { AV_BGS, AV_HATS, AV_BADGES, FRAME_POLYS, HAT_ON_EYES, validAvatar } from "./avatarData";
+import { AV_BGS, AV_HATS, AV_BADGES, FRAME_POLYS, HAT_POS, validAvatar } from "./avatarData";
 
 // 3D "kagit bebek" kule: 2D avatarlar karton figur gibi katlarda durur, hep kameraya doner.
 // Telefonda parmakla cevrilir; sahne modunda kendiliginden doner.
@@ -50,12 +50,17 @@ function avatarTexture(a, name) {
   ctx.fillStyle = g; ctx.fillRect(x, y, s, s);
   ctx.restore();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  if (ok) { ctx.font = `${s * 0.58}px ${EMOJI}`; ctx.fillText(a.e, W / 2, y + s * 0.54); }
+  if (ok) { ctx.font = `${s * 0.56}px ${EMOJI}`; ctx.fillText(a.e, W / 2, y + s * 0.53); }
   else { ctx.font = `700 ${s * 0.55}px ${DISPLAY}`; ctx.fillStyle = "#fff"; ctx.fillText((name || "?").trim().charAt(0).toLocaleUpperCase("tr"), W / 2, y + s * 0.54); }
   if (ok && a.h) {
-    const eyes = a.h === HAT_ON_EYES;
-    ctx.font = `${s * (eyes ? 0.36 : 0.44)}px ${EMOJI}`;
-    ctx.fillText(AV_HATS[a.h], W / 2, eyes ? y + s * 0.42 : y - s * 0.08);
+    // 2D avatardaki yerin aynisi (avatarData HAT_POS)
+    const p = HAT_POS[a.h];
+    ctx.save();
+    ctx.translate(x + p.x * s, y + p.y * s + s * p.s * 0.06);
+    ctx.rotate((p.r * Math.PI) / 180);
+    ctx.font = `${s * p.s}px ${EMOJI}`;
+    ctx.fillText(AV_HATS[a.h], 0, 0);
+    ctx.restore();
   }
   if (ok && a.r) {
     const bx = x + s * 0.92, by = y + s * 0.92, br = s * 0.2;

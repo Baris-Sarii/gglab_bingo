@@ -81,6 +81,7 @@ function Login({ settings, onAdmin, busy, setBusy, error, setError, note }) {
           </button>
           <small className="muted">Oyuna yalnızca Google hesabıyla katılınır. İlk girişte avatarını, adını ve ekibini seçeceksin.</small>
           {IN_APP && <small className="warn-note">{inAppNote}</small>}
+          {import.meta.env.VITE_USE_EMULATOR === "true" && <small className="warn-note">🧪 Yerel test modu: gerçek Google yerine Firebase'in test penceresi açılır (orada “Add new account” ile sahte hesap oluşturulur). Yayındaki sitede Google'ın kendi hesap seçme ekranı çıkar.</small>}
         </div>
         {(error || note) && <p className="error">{error || note}</p>}
       </div>

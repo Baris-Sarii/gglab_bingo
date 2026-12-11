@@ -367,8 +367,7 @@ a.cut-btn{text-decoration:none;color:var(--text)}
 .avatar .av-face{position:relative}
 .avatar .av-badge{position:absolute;right:calc(var(--av)*-.12);bottom:calc(var(--av)*-.1);display:grid;place-items:center;width:calc(var(--av)*.4);height:calc(var(--av)*.4);font-size:calc(var(--av)*.24);line-height:1;border-radius:50%;background:#0b1430;border:1px solid rgba(255,255,255,.35)}
 .avatar .av-face{font-size:calc(var(--av)*.56);line-height:1;font-family:var(--display);font-weight:700;color:#fff}
-.avatar .av-hat{position:absolute;top:calc(var(--av)*-.32);left:50%;translate:-50% 0;font-size:calc(var(--av)*.42);line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
-.avatar .av-hat.eyes{top:calc(var(--av)*.2);font-size:calc(var(--av)*.36)}
+.avatar .av-hat{position:absolute;z-index:2;left:calc(var(--hx,.5)*100%);top:calc(var(--hy,.15)*100%);translate:-50% -50%;rotate:var(--hr,0deg);font-size:calc(var(--av)*var(--hs,.42));line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5));pointer-events:none}
 .avatar.me{filter:drop-shadow(0 0 3px var(--accent-2)) drop-shadow(0 0 6px rgba(244,124,32,.6))}
 .av-picker{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;margin:8px 0 14px}
 .av-preview{display:grid;justify-items:center;gap:10px;padding-top:22px}

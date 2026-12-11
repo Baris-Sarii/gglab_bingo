@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AV_FACES, AV_BGS, AV_HATS, AV_HAT_NAMES, AV_FRAMES, AV_BADGES, HAT_ON_EYES, bgCss, frameClip, randomAvatar, validAvatar } from "./avatarData";
+import { AV_FACES, AV_BGS, AV_HATS, AV_HAT_NAMES, AV_FRAMES, AV_BADGES, HAT_POS, bgCss, frameClip, randomAvatar, validAvatar } from "./avatarData";
 
 export { AV_FACES, AV_BGS, AV_HATS, randomAvatar, validAvatar };
 export const AV_COLORS = AV_BGS;
@@ -15,7 +15,7 @@ export function Avatar({ a, size = 44, name = "", me = false, title }) {
       title={title ?? name} role="img" aria-label={name || "avatar"}>
       <span className="av-bg" aria-hidden="true" />
       <span className="av-face">{ok ? a.e : (name || "?").trim().charAt(0).toLocaleUpperCase("tr")}</span>
-      {hat && <span className={`av-hat ${a.h === HAT_ON_EYES ? "eyes" : ""}`}>{hat}</span>}
+      {hat && <span className="av-hat" style={{ "--hx": HAT_POS[a.h].x, "--hy": HAT_POS[a.h].y, "--hs": HAT_POS[a.h].s, "--hr": `${HAT_POS[a.h].r}deg` }}>{hat}</span>}
       {badge && size >= 28 && <span className="av-badge">{badge}</span>}
     </span>
   );
