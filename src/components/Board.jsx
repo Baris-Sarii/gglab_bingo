@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot, query, orderBy } from "firebase/firestore";
 import { db } from "../firebase";
-import { findBingos, cardsToBingo, gridCols, isGameOpen, score } from "../logic";
+import { findBingos, cardsToBingo, gridCols, isGameOpen } from "../logic";
 import Confetti from "./Confetti";
 import TaskModal from "./TaskModal";
 import { linkGoogle, saveTowerProfile, prizeCode, changeTeam } from "../game";
@@ -80,7 +80,7 @@ function PrizeCard({ uid, me, entries, prizes, settings }) {
   );
 }
 
-export default function Board({ user, profile, setProfile, settings, onScore, onLinked, tower, onTower, prizes }) {
+export default function Board({ user, profile, setProfile, settings, onLinked, tower, onTower, prizes }) {
   const me = tower?.me;
   const [avEdit, setAvEdit] = useState(false);
   const needAvatar = !!tower?.entries && !validAvatar(me?.avatar);
@@ -113,9 +113,7 @@ export default function Board({ user, profile, setProfile, settings, onScore, on
   const rejected = vals.filter((c) => c.status === "rejected").length;
   const filled = approved + pending;
   const left = cardsToBingo(list, claims, opts);
-  const pts = score(claims);
 
-  useEffect(() => { onScore?.(pts); }, [pts, onScore]);
 
   // Yeni bingo ya da onay gelince konfeti (sayfa ilk acilisinda calmaz)
   const prev = useRef(null);

@@ -76,7 +76,7 @@ export function isGameOpen(settings, now = Date.now()) {
   return true;
 }
 
-// Skor: onaylanan gorev 100, bekleyen 50 puan; HUD'da 4 haneli gosterilir.
+// Puan: onaylanan gorev 100, bekleyen 50 (yonetim CSV/siralama icin; oyuncu ekraninda gosterilmez).
 export function score(claims) {
   let s = 0;
   for (const c of Object.values(claims)) {

@@ -83,7 +83,6 @@ function Login({ settings, onAdmin, busy, setBusy, error, setError }) {
       <div className="login-hero">
         <div className="login-top">
           <button className="admin-entry" onClick={onAdmin} disabled={busy}>🔒 Yönetim</button>
-          <div className="hud-chip"><span>SKOR</span><b>0000</b></div>
         </div>
         <Logo big />
         <p className="eyebrow">GG Lab · Global Game Jam</p>
@@ -163,7 +162,6 @@ export default function App() {
   const [role, setRole] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("board");
-  const [score, setScore] = useState(0);
   const [busy, setBusy] = useState(false);
   const [, setLinkTick] = useState(0); // Google'a baglaninca yeniden ciz
   const [notice, setNotice] = useState("");
@@ -185,7 +183,7 @@ export default function App() {
   useEffect(() => {
     if (!configured) return undefined;
     return onAuthStateChanged(auth, async (u) => {
-      setUser(u); setProfile(null); setNeedName(false); setRole(null); setError(""); setNotice(""); setScore(0); setTab("board");
+      setUser(u); setProfile(null); setNeedName(false); setRole(null); setError(""); setNotice(""); setTab("board");
       setBusy(false); // giris/cikis sonrasi dugmeler kilitli kalmasin
       if (!u) return;
       try {
@@ -233,7 +231,6 @@ export default function App() {
             <img src="/img/logo-yazisiz.png" alt="" width="34" height="34" />
             <span className="hud-logo-text">GG<span className="us">_</span>LAB <small>BINGO</small></span>
           </div>
-          <div className="hud-chip" title="Onaylı görev 100, bekleyen 50 puan"><span>SKOR</span><b>{String(score).padStart(4, "0")}</b></div>
           <div className="who">
             <CelebrateToggle />
             {role ? <span className="tag st-role">{panel ? `Yönetim${panelName() ? " · " + panelName() : ""}` : ROLE_LABEL[role]}</span>
@@ -265,7 +262,7 @@ export default function App() {
         ) : !profile ? <div className="center pad"><div className="loader">PROFİL HAZIRLANIYOR</div></div>
           : tab === "tower" ? <Tower uid={user.uid} settings={settings} tower={tower} prizes={prizes} />
           : (tab === "admin" || panel) && staff ? <Suspense fallback={<div className="center pad"><div className="loader">PANEL YÜKLENİYOR</div></div>}><Admin settings={settings} role={role} panel={panel} prizes={prizes} /></Suspense>
-          : <Board user={user} profile={profile} setProfile={setProfile} settings={settings} onScore={setScore} onLinked={() => setLinkTick((x) => x + 1)}
+          : <Board user={user} profile={profile} setProfile={setProfile} settings={settings} onLinked={() => setLinkTick((x) => x + 1)}
               tower={tower} onTower={() => setTab("tower")} prizes={prizes} />}
         <Celebration events={tower.events} />
         {howto && <Intro settings={settings} play={false} onClose={() => setHowto(false)} />}

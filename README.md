@@ -10,7 +10,7 @@ Sistem mantığı [huseyinceykel/icebreaker-bingo](https://github.com/huseyincey
 (MIT) projesinden uyarlandı: Google girişi, Firestore güvenlik kurallarıyla sunucu tarafında doğrulama,
 canlı yönetici paneli, kazananlar ekranı, CSV. Kod girme yerine **fotoğraf + yönetici onayı** akışı kuruldu.
 Görsel dil [gglabakdeniz.com](https://gglabakdeniz.com) ile aynı: lacivert zemin, logo turuncusu, Oswald /
-Space Grotesk / Inter, kesik köşeli HUD butonları, blueprint ızgarası, "SKOR 0000" sayacı.
+Space Grotesk / Inter, kesik köşeli HUD butonları, blueprint ızgarası.
 
 ## Nasıl oynanır?
 
@@ -27,7 +27,7 @@ Space Grotesk / Inter, kesik köşeli HUD butonları, blueprint ızgarası, "SKO
      ya da görevli yerinde ister.
    - **SARI** görevlerde (11 adet) ayrıca Instagram kullanıcı adı ve `@akdenizgamejam` etiketli story onayı istenir.
    Görevlerin türü yönetici panelinde **Görevler → Düzenle → Kanıt türü**'nden değiştirilebilir.
-4. Kutu ⏳ **onay bekliyor** olur, skor +50. Görevli onaylayınca ✓ (+100), reddederse ✕ ve sebebi görünür.
+4. Kutu ⏳ **onay bekliyor** olur. Görevli onaylayınca ✓, reddederse ✕ ve sebebi görünür.
    Oyuncu hiçbir durumda kendi görevini onaylayamaz (güvenlik kuralı).
    Reddedilen ya da bekleyen görev geri alınıp yeniden yüklenebilir. Onaylanan görev kilitlenir.
 5. Bir hat dolunca "BINGO! Onay bekleniyor" yazar. Hattın tamamı onaylanınca **kazanan** olur.

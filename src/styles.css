@@ -82,9 +82,6 @@ button.link.small{font-size:.85rem;margin:6px 0}
 button.link.bad,.bad{color:var(--bad)}
 .ok{color:var(--ok)} .wait{color:var(--wait)}
 
-.hud-chip{display:inline-flex;align-items:center;gap:10px;padding:8px 14px;background:var(--hud-panel);border:1px solid var(--hud-line);border-radius:14px 3px 14px 3px;font-family:var(--display)}
-.hud-chip span{font-size:.68rem;letter-spacing:.18em;color:var(--muted)}
-.hud-chip b{font-size:1.05rem;letter-spacing:.08em;color:var(--accent-2);font-variant-numeric:tabular-nums}
 
 .tag{display:inline-flex;align-items:center;gap:4px;font-family:var(--display);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:8px 2px 8px 2px;background:rgba(255,255,255,.08);color:var(--text);font-weight:600;white-space:nowrap}
 .tag.st-pending{background:rgba(255,201,77,.16);color:var(--wait)}
@@ -97,7 +94,6 @@ button.link.bad,.bad{color:var(--bad)}
 .screen{min-height:100svh;display:flex;flex-direction:column}
 .screen.center{display:grid}
 .login-hero{flex:1;max-width:620px;margin:0 auto;padding:44px 20px 30px;display:flex;flex-direction:column;align-items:flex-start}
-.login-hero .hud-chip{align-self:flex-end;margin-bottom:18px}
 .login h1{font-family:var(--display);font-weight:700;font-size:clamp(2.4rem,9vw,4.2rem);letter-spacing:.01em;line-height:1;margin:6px 0 10px}
 .lead{color:var(--muted);font-size:1.02rem}
 .divider{font-family:var(--display);color:var(--accent);letter-spacing:.3em;margin:2px 0 18px;opacity:.8}
@@ -121,7 +117,7 @@ button.link.bad,.bad{color:var(--bad)}
 .hud-logo-text{font-family:var(--display);font-weight:600;letter-spacing:.06em;font-size:1.1rem;line-height:1}
 .hud-logo-text .us{color:var(--accent)}
 .hud-logo-text small{font-size:.7rem;letter-spacing:.2em;color:var(--accent-2);margin-left:6px}
-.hud .hud-chip{margin-left:auto}
+.hud .who{margin-left:auto}
 .who{display:flex;align-items:center;gap:10px}
 .who img{width:32px;height:32px;border-radius:50%;border:1px solid var(--hud-line)}
 .who .link{color:var(--muted);font-family:var(--display);text-transform:uppercase;letter-spacing:.08em;font-size:.78rem}
@@ -318,12 +314,11 @@ a.cut-btn{text-decoration:none;color:var(--text)}
 .sheet.confirm{max-width:420px;border-radius:4px 22px 4px 22px;border-bottom:1px solid var(--hud-line)}
 .sheet.confirm .task-title{font-size:1.2rem;padding-right:0}
 .login-top{align-self:stretch;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.login-top .hud-chip{margin:0}
 .admin-entry{font-family:var(--display);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;padding:8px 12px;border:1px solid var(--hud-line);background:var(--hud-panel);color:var(--muted);border-radius:12px 3px 12px 3px;white-space:nowrap}
 .admin-entry:not(:disabled):hover{color:#fff;border-color:var(--accent-4)}
 .alt-login small{color:var(--muted)}
 .noaccess h2{font-family:var(--display);text-transform:uppercase}
-@media (max-width:420px){.hud .hud-chip{padding:6px 10px}.who{gap:6px}.admin-entry{padding:7px 9px}}
+@media (max-width:420px){.who{gap:6px}.admin-entry{padding:7px 9px}}
 .noaccess{margin:28px auto}
 .ok-note{cursor:pointer}
 .admin-login{display:grid;gap:12px}
